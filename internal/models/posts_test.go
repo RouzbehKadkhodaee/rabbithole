@@ -2,7 +2,9 @@ package models
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,5 +127,27 @@ func TestPostModelLifecycleSearchScheduleAndRelated(t *testing.T) {
 	_, next, err := m.PrevNext(p1)
 	if err != nil || next == nil || next.ID != id2 {
 		t.Fatalf("PrevNext next = %+v, err = %v", next, err)
+	}
+}
+
+func TestTagLimits(t *testing.T) {
+	if err := ValidateTags("go, Go, فارسی"); err != nil {
+		t.Fatal(err)
+	}
+	var tags []string
+	for i := range MaxPostTags {
+		tags = append(tags, fmt.Sprintf("tag%d", i))
+	}
+	if err := ValidateTags(strings.Join(tags, ",")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateTags(strings.Join(append(tags, "overflow"), ",")); err == nil {
+		t.Fatal("accepted too many tags")
+	}
+	if err := ValidateTags(strings.Repeat("ف", MaxTagChars)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateTags(strings.Repeat("ف", MaxTagChars+1)); err == nil {
+		t.Fatal("accepted too long tag")
 	}
 }

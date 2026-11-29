@@ -92,7 +92,7 @@ func newPolicy() *bluemonday.Policy {
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^callout$`)).OnElements("aside")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[A-Za-z0-9_+-]{1,30}$`)).OnElements("code")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^todo$`)).OnElements("ul")
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^done$`)).OnElements("li")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(done|f-(sans|serif|mono|vazir|sahel|shabnam))( (done|f-(sans|serif|mono|vazir|sahel|shabnam)))*$`)).OnElements("li")
 	p.AllowAttrs("open").Matching(regexp.MustCompile(`^(open)?$`)).OnElements("details")
 	p.AllowElements("div")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(embed|gallery)$`)).OnElements("div")

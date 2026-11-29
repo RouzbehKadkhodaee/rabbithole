@@ -25,7 +25,11 @@ var variantKeyRe = regexp.MustCompile(`^(.+?)-(?:480|800|1200|1600)(\.[A-Za-z0-9
 // variants under their main item.
 func baseMediaKey(key string, all map[string]storage.ObjectInfo) string {
 	if m := variantKeyRe.FindStringSubmatch(key); len(m) == 3 {
-		for _, ext := range []string{m[2], ".jpg", ".png", ".jpeg"} {
+		exts := []string{m[2], ".jpg", ".png", ".jpeg"}
+		if m[2] == ".webp" {
+			exts = []string{".jpg", ".png", ".jpeg", ".webp"}
+		}
+		for _, ext := range exts {
 			if _, ok := all[m[1]+ext]; ok {
 				return m[1] + ext
 			}
@@ -66,20 +70,19 @@ func (app *application) listLibraryAssets(ctx context.Context) ([]mediaLibraryIt
 		return nil, 0, nil, err
 	}
 
+	refs := make(map[string]bool)
+	for _, body := range bodies {
+		for key := range app.mediaReferences(body) {
+			refs[key] = true
+		}
+	}
 	items := make([]mediaLibraryItem, 0, len(grouped))
 	for base, keys := range grouped {
 		info, ok := byKey[base]
 		if !ok {
 			info = byKey[keys[0]]
 		}
-		stem := strings.TrimSuffix(base, path.Ext(base))
-		inUse := false
-		for _, b := range bodies {
-			if strings.Contains(b, "/media/"+base) || strings.Contains(b, "/media/"+stem) {
-				inUse = true
-				break
-			}
-		}
+		inUse := bodyUsesGroup(refs, keys)
 
 		kind := "image"
 		ext := strings.ToLower(path.Ext(base))
@@ -87,10 +90,7 @@ func (app *application) listLibraryAssets(ctx context.Context) ([]mediaLibraryIt
 			kind = "video"
 		}
 
-		url := "/media/" + base
-		if app.mediaPublicURL != "" {
-			url = app.mediaPublicURL + "/" + base
-		}
+		url := app.mediaURL(base)
 
 		var groupSize int64
 		for _, k := range keys {
@@ -139,18 +139,26 @@ func (app *application) adminMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) adminMediaDelete(w http.ResponseWriter, r *http.Request) {
+	app.contentMu.Lock()
+	defer app.contentMu.Unlock()
 	key, err := storage.CleanKey(r.PostFormValue("key"))
 	if err != nil {
 		app.clientError(w, r, http.StatusBadRequest)
 		return
 	}
 
-	_, _, grouped, err := app.listLibraryAssets(r.Context())
+	items, _, grouped, err := app.listLibraryAssets(r.Context())
 	if err != nil {
 		app.serverError(w, r, err)
 		return
 	}
 
+	for _, item := range items {
+		if item.InUse && bodyUsesGroup(map[string]bool{key: true}, grouped[item.Key]) {
+			app.clientError(w, r, http.StatusConflict)
+			return
+		}
+	}
 	toDelete := grouped[key]
 	if len(toDelete) == 0 {
 		toDelete = []string{key}
@@ -168,6 +176,8 @@ func (app *application) adminMediaDelete(w http.ResponseWriter, r *http.Request)
 }
 
 func (app *application) adminMediaCleanup(w http.ResponseWriter, r *http.Request) {
+	app.contentMu.Lock()
+	defer app.contentMu.Unlock()
 	hours, err := strconv.Atoi(r.PostFormValue("min_age_hours"))
 	if err != nil || hours < 0 {
 		hours = 24
@@ -333,4 +343,13 @@ func (app *application) adminSecurityTOTPDisable(w http.ResponseWriter, r *http.
 
 	app.sessionManager.Put(r.Context(), "flash", "Two-factor authentication disabled.")
 	http.Redirect(w, r, "/admin/security", http.StatusSeeOther)
+}
+
+func bodyUsesGroup(refs map[string]bool, keys []string) bool {
+	for _, key := range keys {
+		if refs[key] {
+			return true
+		}
+	}
+	return false
 }

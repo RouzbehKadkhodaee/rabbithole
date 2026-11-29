@@ -461,6 +461,24 @@
 	// kind is "c" (text colour), "bg" (highlight) or "f" (font); an empty
 	// name removes that kind of formatting.
 	Ed.applyClass = function (kind, name) {
+		// Fonts belong on list items so their markers inherit the same font.
+		if (kind === "f") {
+			Ed.restoreSel();
+			var range = Ed.range();
+			var items = range ? Ed.$$("li", editor).filter(function (li) { return range.intersectsNode(li); }) : [];
+			if (items.length) {
+				Ed.edit(function () {
+					items.forEach(function (li) {
+						Array.from(li.classList).forEach(function (c) { if (c.indexOf("f-") === 0) li.classList.remove(c); });
+						stripKind(li, "f");
+						if (name) li.classList.add("f-" + name);
+						if (!li.className) li.removeAttribute("class");
+					});
+				});
+				return true;
+			}
+		}
+
 		return wrapSelection(function (frag) {
 			stripKind(frag, kind);
 

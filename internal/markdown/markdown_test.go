@@ -215,3 +215,16 @@ func TestEditableMarkdownPreservesEditorStructure(t *testing.T) {
 		}
 	}
 }
+
+func TestPersianListFontsSurviveSanitizing(t *testing.T) {
+	body := `<ol dir="rtl"><li class="f-sahel">فارسی</li><li class="f-shabnam">دوم</li></ol><ul class="todo"><li class="done f-vazir">تمام</li></ul>`
+	out := Render(body)
+	for _, want := range []string{`dir="rtl"`, `class="f-sahel"`, `class="f-shabnam"`, `class="done f-vazir"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q: %s", want, out)
+		}
+	}
+	if out := Sanitize(`<li class="f-sahel evil" onclick="alert(1)">x</li>`); strings.Contains(out, "evil") || strings.Contains(out, "onclick") {
+		t.Fatal(out)
+	}
+}

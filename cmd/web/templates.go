@@ -44,7 +44,8 @@ type templateData struct {
 	Tag          models.Tag
 	Tags         []models.TagCount
 	// TagNames feeds the editor's tag autocomplete.
-	TagNames []string
+	TagNames    []string
+	MaxPostTags int
 
 	Query        string
 	SearchCount  int

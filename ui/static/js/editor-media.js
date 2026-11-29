@@ -60,7 +60,7 @@
 				button("w-50", '<span class="txt">50%</span>', "Half width") +
 				button("w-75", '<span class="txt">75%</span>', "Three-quarter width") +
 				button("w-100", '<span class="txt">100%</span>', "Full width") +
-				'<span class="sep"></span>'
+				'<output class="media-size" aria-label="Current media width"></output><span class="sep"></span>'
 			)) +
 			(isImg ? button("alt", '<span class="txt">Alt</span>', "Describe this image for screen readers") + '<span class="sep"></span>' : "") +
 			(isImg && !inGallery ? button("gallery", '<span class="txt">+Side</span>', "Place side-by-side in a gallery") + '<span class="sep"></span>' : "") +
@@ -87,6 +87,17 @@
 		var bar = fig.querySelector(".media-bar");
 		if (!bar) return;
 
+		var m = mediaOf(fig);
+		var percent = m && editor.clientWidth ? Math.round(Math.min(m.getBoundingClientRect().width, editor.clientWidth) / editor.clientWidth * 100) : 100;
+		var output = bar.querySelector(".media-size");
+		if (output) output.textContent = percent + "%";
+		[25, 50, 75, 100].forEach(function (value) {
+			var preset = bar.querySelector('[data-do="w-' + value + '"]');
+			if (preset) {
+				preset.classList.toggle("is-on", percent === value);
+				preset.setAttribute("aria-pressed", percent === value ? "true" : "false");
+			}
+		});
 		["a-left", "a-center", "a-right"].forEach(function (a) {
 			var b = bar.querySelector('[data-do="' + a + '"]');
 			if (b) b.classList.toggle("is-on", fig.classList.contains(a));
@@ -96,6 +107,8 @@
 	function setSize(m, w, ratio) {
 		m.setAttribute("width", w);
 		m.setAttribute("height", Math.max(1, Math.round(w * ratio)));
+		var fig = m.closest("figure.media");
+		if (fig) markActive(fig);
 	}
 
 	function ratioOf(m) {
@@ -145,6 +158,9 @@
 		handle.addEventListener("pointerup", up);
 		handle.addEventListener("pointercancel", up);
 	}
+
+	Ed.on("change", function () { if (Ed.selected) markActive(Ed.selected); });
+	window.addEventListener("resize", function () { if (Ed.selected) markActive(Ed.selected); });
 
 	// Clicks on the floating bar over a selected image.
 	editor.addEventListener("click", function (e) {
@@ -378,6 +394,7 @@
 		var label = document.createElement("div");
 		label.className = "upload-progress";
 		label.setAttribute("data-ui", "");
+		label.setAttribute("role", "status");
 		label.textContent = "Uploading…";
 		fig.appendChild(label);
 
@@ -399,7 +416,7 @@
 		var fd = new FormData();
 		fd.append("file", file, uploadName(file));
 
-		return send(fd, function (p) { ph.label.textContent = "Uploading " + Math.round(p * 100) + "%"; })
+		return send(fd, function (p) { ph.label.textContent = p >= 1 ? "Processing…" : "Uploading " + Math.round(p * 100) + "%"; })
 			.then(function (data) {
 				if (!editor.contains(ph.fig)) return null;
 
@@ -496,7 +513,7 @@
 
 		var fd = new FormData();
 		fd.append("file", file, uploadName(file));
-		return send(fd, function (p) { ph.label.textContent = "Uploading " + Math.round(p * 100) + "%"; })
+		return send(fd, function (p) { ph.label.textContent = p >= 1 ? "Processing…" : "Uploading " + Math.round(p * 100) + "%"; })
 			.then(function (data) {
 				if (!editor.contains(ph.fig)) return null;
 				var fig = ph.fig;

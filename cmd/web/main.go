@@ -53,8 +53,9 @@ type application struct {
 	loginLimiter   *loginLimiter
 	store          storage.Store
 
-	mediaMu  sync.RWMutex
-	mediaSet map[string]bool
+	contentMu sync.Mutex // serializes media promotion, post mutations, and orphan cleanup
+	mediaMu   sync.RWMutex
+	mediaSet  map[string]bool
 
 	siteName          string
 	siteURL           string
@@ -81,14 +82,20 @@ func main() {
 	addr := flag.String("addr", envOrDefault("ADDR", ":4000"), "HTTP network address")
 	dsn := flag.String("dsn", os.Getenv("BLOG_DSN"), "MySQL data source name (or set BLOG_DSN)")
 	dataDir := flag.String("data", envOrDefault("DATA_DIR", "./data"), "directory for uploaded media")
+	logLevel := flag.String("log-level", envOrDefault("LOG_LEVEL", "info"), "log level: debug, info, warn, error")
 	migrateMedia := flag.Bool("migrate-media", false, "upload local DATA_DIR/media files to R2 and exit")
 
 	flag.Parse()
 
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(strings.ToUpper(strings.TrimSpace(*logLevel)))); err != nil {
+		fmt.Fprintln(os.Stderr, "invalid log level: use debug, info, warn, or error")
+		os.Exit(1)
+	}
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 
 	if *migrateMedia || (flag.NArg() > 0 && flag.Arg(0) == "migrate-media") {
-		if err := runMigrateMedia(*dataDir, logger); err != nil {
+		if err := runMigrateMedia(*dataDir, *dsn, logger); err != nil {
 			logger.Error("migrate-media failed", "err", err)
 			os.Exit(1)
 		}
@@ -201,6 +208,10 @@ func main() {
 		MaxHeaderBytes:    1 << 16,
 	}
 
+	maintenanceCtx, stopMaintenance := context.WithCancel(context.Background())
+	defer stopMaintenance()
+	go app.maintainMedia(maintenanceCtx)
+
 	shutdown := make(chan struct{})
 
 	go func() {
@@ -208,6 +219,7 @@ func main() {
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 		<-sig
 
+		stopMaintenance()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
@@ -247,20 +259,22 @@ func initStore(mediaDir string, logger *slog.Logger) (storage.Store, error) {
 		if err != nil {
 			return nil, err
 		}
-		logger.Info("using Cloudflare R2 media storage", "bucket", bucket)
-		return r2, nil
+		logger.Info("using Cloudflare R2 with local draft media", "bucket", bucket)
+		return storage.NewStagedStore(mediaDir, r2)
 	}
 
 	return storage.NewLocalStore(mediaDir)
 }
 
-func runMigrateMedia(dataDir string, logger *slog.Logger) error {
-	mediaDir := filepath.Join(dataDir, "media")
-	local, err := storage.NewLocalStore(mediaDir)
+func runMigrateMedia(dataDir, dsn string, logger *slog.Logger) error {
+	if dsn == "" {
+		return fmt.Errorf("BLOG_DSN is required to distinguish published media from draft uploads")
+	}
+	db, err := openDB(dsn)
 	if err != nil {
 		return err
 	}
-
+	defer db.Close()
 	r2, err := storage.NewR2Store(storage.R2Config{
 		AccountID:       strings.TrimSpace(os.Getenv("R2_ACCOUNT_ID")),
 		Endpoint:        strings.TrimSpace(os.Getenv("R2_ENDPOINT")),
@@ -272,37 +286,34 @@ func runMigrateMedia(dataDir string, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("R2 configuration required for migrate-media: %w", err)
 	}
-
-	ctx := context.Background()
-	items, err := local.List(ctx)
+	store, err := storage.NewStagedStore(filepath.Join(dataDir, "media"), r2)
 	if err != nil {
 		return err
 	}
-
-	uploaded, skipped := 0, 0
-	for _, it := range items {
-		exists, err := r2.Exists(ctx, it.Key)
-		if err != nil {
-			return err
-		}
-		if exists {
-			skipped++
-			continue
-		}
-		rc, info, err := local.Open(ctx, it.Key)
-		if err != nil {
-			return err
-		}
-		err = r2.PutReader(ctx, it.Key, info.ContentType, rc, info.Size)
-		rc.Close()
-		if err != nil {
-			return err
-		}
-		uploaded++
-		logger.Info("uploaded media to R2", "key", it.Key, "size", info.Size)
+	app := &application{
+		logger:         logger,
+		posts:          &models.PostModel{DB: db},
+		store:          store,
+		mediaPublicURL: strings.TrimRight(os.Getenv("MEDIA_PUBLIC_URL"), "/"),
 	}
-
-	logger.Info("media migration complete", "uploaded", uploaded, "skipped", skipped)
+	// Include scheduled posts, but never promote media used only by drafts or
+	// archives. Page through all published posts rather than imposing a limit.
+	for page := 1; ; page++ {
+		posts, _, err := app.posts.ListAll(models.StatusPublished, page, 100)
+		if err != nil {
+			return err
+		}
+		for _, post := range posts {
+			if err := app.publishMedia(context.Background(), post.Body); err != nil {
+				return err
+			}
+			logger.Info("migrated published post media", "post_id", post.ID)
+		}
+		if len(posts) < 100 {
+			break
+		}
+	}
+	logger.Info("media migration complete; draft uploads retained locally")
 	return nil
 }
 
@@ -346,7 +357,7 @@ func (app *application) hasMediaAsset(key string) bool {
 
 func (app *application) renderPostHTML(body string) string {
 	html := markdown.Render(body)
-	return markdown.RewriteMedia(html, app.mediaPublicURL, app.hasMediaAsset)
+	return markdown.RewriteMediaURLs(html, app.mediaURL, app.hasMediaAsset)
 }
 
 func openDB(dsn string) (*sql.DB, error) {

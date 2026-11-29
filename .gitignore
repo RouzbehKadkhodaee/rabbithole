@@ -4,3 +4,4 @@ backups/
 e2e/node_modules/
 .DS_Store
 *.log
+/blog

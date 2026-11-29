@@ -1485,3 +1485,25 @@ body:not(.is-editor) .editor-toolbar { top: var(--header-h); }
 	.markdown figure, .markdown pre, .markdown blockquote, .markdown table { break-inside: avoid; }
 	.markdown a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.8em; color: #555; }
 }
+
+/* Persian numbering follows list direction; list-item fonts include markers. */
+.markdown ol[dir="rtl"], .markdown [dir="rtl"] ol { list-style-type: persian; }
+.markdown li::marker { font-family: inherit; }
+.tag-count { color: var(--muted); font-size: 0.78rem; display: block; margin-top: 0.35rem; }
+.media-size { font: 600 0.75rem var(--font-ui); padding-inline: 0.35rem; min-width: 3rem; text-align: center; }
+.editor-bar button[value="save"] { transition: opacity 160ms ease; }
+.editor-bar button[value="save"]:disabled { opacity: 0.4; cursor: default; }
+.upload-progress { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+.upload-progress::before {
+	content: ""; width: 0.9rem; height: 0.9rem; flex: 0 0 auto;
+	border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%;
+	animation: upload-spin 900ms linear infinite;
+}
+@keyframes upload-spin { to { transform: rotate(360deg); } }
+@media (max-width: 40rem) {
+	.media-bar { flex-wrap: wrap; max-width: calc(100vw - 2rem); justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.upload-progress::before { animation: none; }
+	.editor-bar button[value="save"] { transition: none; }
+}

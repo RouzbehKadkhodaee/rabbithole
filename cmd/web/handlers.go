@@ -161,7 +161,7 @@ func (app *application) mediaServe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if app.mediaPublicURL != "" {
+	if app.mediaPublicURL != "" && !app.isStagedMedia(key) {
 		http.Redirect(w, r, app.mediaPublicURL+"/"+key, http.StatusMovedPermanently)
 		return
 	}
@@ -178,7 +178,11 @@ func (app *application) mediaServe(w http.ResponseWriter, r *http.Request) {
 	defer rc.Close()
 
 	w.Header().Set("Content-Type", info.ContentType)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	if app.isStagedMedia(key) {
+		w.Header().Set("Cache-Control", "private, no-store")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 
 	if rs, ok := rc.(io.ReadSeeker); ok {
 		http.ServeContent(w, r, key, info.ModTime, rs)

@@ -52,6 +52,7 @@ func (app *application) newTemplateData(r *http.Request) templateData {
 
 	data := templateData{
 		CurrentYear:     time.Now().Year(),
+		MaxPostTags:     models.MaxPostTags,
 		SiteName:        app.siteName,
 		SiteURL:         app.siteURL,
 		SiteDescription: app.siteDescription,

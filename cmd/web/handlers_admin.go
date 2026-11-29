@@ -268,6 +268,9 @@ type postForm struct {
 }
 
 func validatePostForm(form *postForm) {
+	if err := models.ValidateTags(form.Tags); err != nil {
+		form.AddFieldError("tags", err.Error())
+	}
 	form.CheckField(validator.NotBlank(form.Title), "title", "Give your post a title")
 	form.CheckField(validator.MaxChars(form.Title, 200), "title", "Title cannot be more than 200 characters")
 	form.CheckField(utf8.RuneCountInString(form.Body) <= 2_000_000, "body", "This post is too long")
@@ -340,6 +343,8 @@ func (app *application) postFormNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) postFormNewPost(w http.ResponseWriter, r *http.Request) {
+	app.contentMu.Lock()
+	defer app.contentMu.Unlock()
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
 
 	var form postForm
@@ -364,6 +369,12 @@ func (app *application) postFormNewPost(w http.ResponseWriter, r *http.Request) 
 		status = models.StatusPublished
 	}
 
+	if status == models.StatusPublished {
+		if err := app.publishMedia(r.Context(), form.Body); err != nil {
+			app.serverError(w, r, err)
+			return
+		}
+	}
 	id, err := app.posts.Insert(form.Title, form.Body, status, form.Tags)
 	if err != nil {
 		app.serverError(w, r, err)
@@ -415,6 +426,8 @@ func (app *application) postFormEdit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request) {
+	app.contentMu.Lock()
+	defer app.contentMu.Unlock()
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || id < 1 {
 		http.NotFound(w, r)
@@ -442,7 +455,7 @@ func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request)
 
 	// Deleting needs no valid title or body.
 	if form.Action == "delete" {
-		if err := app.posts.Delete(id); err != nil {
+		if err := app.deletePostAndMedia(r.Context(), id); err != nil {
 			app.serverError(w, r, err)
 			return
 		}
@@ -462,6 +475,12 @@ func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request)
 
 	publishAt, _ := parsePublishAt(form.PublishAt)
 
+	if form.Action == "publish" || (post.Status == models.StatusPublished && form.Action != "unpublish" && form.Action != "archive") {
+		if err := app.publishMedia(r.Context(), form.Body); err != nil {
+			app.serverError(w, r, err)
+			return
+		}
+	}
 	if err := app.posts.Update(id, form.Title, form.Body, form.Tags); err != nil {
 		app.serverError(w, r, err)
 		return
@@ -493,6 +512,7 @@ func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	app.cleanupRemovedMedia(r.Context(), post.Body, true)
 	app.sessionManager.Put(r.Context(), "flash", flash)
 	http.Redirect(w, r, fmt.Sprintf("/admin/posts/%d/edit", id), http.StatusSeeOther)
 }
@@ -501,6 +521,8 @@ func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request)
 // Dashboard quick actions
 
 func (app *application) postSetStatus(w http.ResponseWriter, r *http.Request) {
+	app.contentMu.Lock()
+	defer app.contentMu.Unlock()
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || id < 1 {
 		http.NotFound(w, r)
@@ -520,6 +542,17 @@ func (app *application) postSetStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if status == models.StatusPublished {
+		post, err := app.posts.Get(id)
+		if err != nil {
+			app.serverError(w, r, err)
+			return
+		}
+		if err := app.publishMedia(r.Context(), post.Body); err != nil {
+			app.serverError(w, r, err)
+			return
+		}
+	}
 	if err := app.posts.SetStatus(id, status); err != nil {
 		app.serverError(w, r, err)
 		return
@@ -530,13 +563,15 @@ func (app *application) postSetStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) postDelete(w http.ResponseWriter, r *http.Request) {
+	app.contentMu.Lock()
+	defer app.contentMu.Unlock()
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || id < 1 {
 		http.NotFound(w, r)
 		return
 	}
 
-	if err := app.posts.Delete(id); err != nil {
+	if err := app.deletePostAndMedia(r.Context(), id); err != nil {
 		app.serverError(w, r, err)
 		return
 	}
@@ -549,6 +584,8 @@ func (app *application) postDelete(w http.ResponseWriter, r *http.Request) {
 // Editor endpoints (called from script)
 
 func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
+	app.contentMu.Lock()
+	defer app.contentMu.Unlock()
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
 
 	if err := r.ParseForm(); err != nil {
@@ -566,6 +603,10 @@ func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
 
 	body := cleanBody(r.PostFormValue("body"))
 	tags := r.PostFormValue("tags")
+	if err := models.ValidateTags(tags); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		return
+	}
 	publishAt, _ := parsePublishAt(r.PostFormValue("publish_at"))
 	id, _ := strconv.Atoi(r.PostFormValue("id"))
 
@@ -603,6 +644,7 @@ func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
 			app.serverError(w, r, err)
 			return
 		}
+		app.cleanupRemovedMedia(r.Context(), post.Body, true)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -648,6 +690,8 @@ func extendDeadlines(w http.ResponseWriter) {
 // mediaUpload stores an uploaded image or video under a content-hash name,
 // generates responsive/WebP variants, and responds with its public URL.
 func (app *application) mediaUpload(w http.ResponseWriter, r *http.Request) {
+	app.contentMu.Lock()
+	defer app.contentMu.Unlock()
 	extendDeadlines(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxVideoSize+(1<<20))
 

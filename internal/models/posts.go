@@ -12,6 +12,9 @@ import (
 
 // Post lifecycle states.
 const (
+	MaxPostTags = 12
+	MaxTagChars = 40
+
 	StatusDraft     = "draft"
 	StatusPublished = "published"
 	StatusArchived  = "archived"
@@ -76,6 +79,9 @@ type dbtx interface {
 // Insert creates a new post (in a transaction so that the post and its
 // tags are written atomically) and returns its id.
 func (m *PostModel) Insert(title, body, status, rawTags string) (int, error) {
+	if err := ValidateTags(rawTags); err != nil {
+		return 0, err
+	}
 	tx, err := m.DB.Begin()
 	if err != nil {
 		return 0, err
@@ -120,6 +126,9 @@ func (m *PostModel) Insert(title, body, status, rawTags string) (int, error) {
 // a draft started as "Untitled" does not keep that URL forever). Once
 // it has been published the slug is frozen so links never break.
 func (m *PostModel) Update(id int, title, body, rawTags string) error {
+	if err := ValidateTags(rawTags); err != nil {
+		return err
+	}
 	tx, err := m.DB.Begin()
 	if err != nil {
 		return err
@@ -428,6 +437,25 @@ func (m *PostModel) Search(query string, page, perPage int) ([]Post, int, error)
 	return posts, total, nil
 }
 
+// ValidateTags rejects tags that would otherwise be silently omitted on save.
+func ValidateTags(raw string) error {
+	seen := make(map[string]bool)
+	for _, name := range strings.Split(raw, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if utf8.RuneCountInString(name) > MaxTagChars {
+			return fmt.Errorf("tags must be at most %d characters", MaxTagChars)
+		}
+		seen[strings.ToLower(name)] = true
+	}
+	if len(seen) > MaxPostTags {
+		return fmt.Errorf("a post supports at most %d tags", MaxPostTags)
+	}
+	return nil
+}
+
 func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
@@ -647,13 +675,13 @@ func setTags(tx *sql.Tx, postID int, raw string) error {
 	count := 0
 	for _, name := range strings.Split(raw, ",") {
 		name = strings.TrimSpace(name)
-		if name == "" || seen[name] || utf8.RuneCountInString(name) > 40 {
+		if name == "" || seen[strings.ToLower(name)] || utf8.RuneCountInString(name) > MaxTagChars {
 			continue
 		}
-		if count >= 12 {
+		if count >= MaxPostTags {
 			break
 		}
-		seen[name] = true
+		seen[strings.ToLower(name)] = true
 		count++
 
 		var tag Tag

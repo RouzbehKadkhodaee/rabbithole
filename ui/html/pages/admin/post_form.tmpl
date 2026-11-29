@@ -43,6 +43,8 @@
 	action="{{if .Post.ID}}/admin/posts/{{.Post.ID}}/edit{{else}}/admin/posts/new{{end}}"
 	method="POST" novalidate
 	data-post-id="{{.Post.ID}}"
+	data-max-tags="{{.MaxPostTags}}"
+	data-has-errors="{{if .Form.FieldErrors}}1{{end}}"
 	data-status="{{.Post.Status}}"
 	{{if .Post.ID}}data-updated="{{.Post.Updated.UnixMilli}}"{{end}}
 	data-autosave="{{if or (not .Post.ID) (eq .Post.Status "draft")}}1{{end}}">
@@ -74,7 +76,8 @@
 
 		<div class="field tags-field">
 			{{with .Form.FieldErrors.tags}}<p class="error" role="alert">{{.}}</p>{{end}}
-			<input type="text" name="tags" id="tags" value="{{.Form.Tags}}" list="tag-options" placeholder="Add tags — press Enter or comma" aria-label="Tags" autocomplete="off">
+			<input type="text" name="tags" id="tags" value="{{.Form.Tags}}" list="tag-options" placeholder="Add tags — press Enter or comma" aria-label="Tags" aria-describedby="tag-count" autocomplete="off">
+			<small id="tag-count" class="tag-count" role="status">Up to {{.MaxPostTags}} tags per post</small>
 			<datalist id="tag-options">{{range .TagNames}}<option value="{{.}}">{{end}}</datalist>
 		</div>
 

@@ -79,6 +79,8 @@
 	// ── Tags as chips ──────────────────────────────────────────────
 
 	var tags = [];
+	var maxTags = Number(form.dataset.maxTags) || 12;
+	var tagCount = $("#tag-count");
 
 	function setupTags() {
 		if (!tagsInput) return;
@@ -94,16 +96,18 @@
 		tagsInput.removeAttribute("name");
 		tagsInput.parentNode.appendChild(tagsHidden);
 
-		tagsInput.value.split(",").forEach(function (t) { addTag(t, true); });
-		tagsInput.value = "";
+		var existingTags = tagsInput.value;
+		tagsInput.value = existingTags.split(",").filter(function (t) { return !addTag(t, true); }).join(", ");
 
 		function addTag(raw, quiet) {
-			var t = raw.trim().replace(/\s+/g, " ").slice(0, 40);
-			if (!t || tags.length >= 12) return;
-			if (tags.some(function (x) { return x.toLowerCase() === t.toLowerCase(); })) return;
+			var t = raw.trim().replace(/\s+/g, " ");
+			if (!t || tags.some(function (x) { return x.toLowerCase() === t.toLowerCase(); })) return true;
+			if (Array.from(t).length > 40) { if (!quiet) Ed.notice("Tags can have at most 40 characters", true); return false; }
+			if (tags.length >= maxTags) { if (!quiet) Ed.notice("A post supports up to " + maxTags + " tags. Remove one before adding another.", true); return false; }
 			tags.push(t);
 			render();
 			if (!quiet) contentChanged();
+			return true;
 		}
 
 		function removeTag(i) {
@@ -131,13 +135,15 @@
 			});
 
 			tagsHidden.value = tags.join(", ");
+			if (tagCount) tagCount.textContent = tags.length + " / " + maxTags + " tags" + (tags.length === maxTags ? " — limit reached" : "");
+			tagsInput.setAttribute("aria-invalid", "false");
 		}
 
 		tagsInput.addEventListener("keydown", function (e) {
 			if (e.key === "Enter" || e.key === ",") {
 				e.preventDefault();
-				addTag(tagsInput.value);
-				tagsInput.value = "";
+				if (addTag(tagsInput.value)) tagsInput.value = "";
+				else tagsInput.setAttribute("aria-invalid", "true");
 			} else if (e.key === "Backspace" && !tagsInput.value && tags.length) {
 				removeTag(tags.length - 1);
 			}
@@ -145,17 +151,16 @@
 
 		tagsInput.addEventListener("input", function (e) {
 			if (/,/.test(tagsInput.value)) {
-				tagsInput.value.split(",").forEach(function (t) { addTag(t); });
-				tagsInput.value = "";
+				tagsInput.value = tagsInput.value.split(",").filter(function (t) { return !addTag(t); }).join(", ");
 			} else if (e.inputType === "insertReplacementText" || !e.inputType) {
-				addTag(tagsInput.value);
-				tagsInput.value = "";
+				if (addTag(tagsInput.value)) tagsInput.value = "";
+				else tagsInput.setAttribute("aria-invalid", "true");
 			}
 		});
 
 		tagsInput.addEventListener("blur", function () {
-			addTag(tagsInput.value);
-			tagsInput.value = "";
+			if (addTag(tagsInput.value)) tagsInput.value = "";
+			else tagsInput.setAttribute("aria-invalid", "true");
 		});
 
 		render();
@@ -190,7 +195,14 @@
 	}
 
 	function differsFromInitial(p) {
-		return p.title !== initial.title || p.tags !== initial.tags || p.publishAt !== initial.publishAt || p.body !== initial.body;
+		return form.dataset.hasErrors === "1" || p.title !== initial.title || p.tags !== initial.tags || p.publishAt !== initial.publishAt || p.body !== initial.body;
+	}
+
+	function updateSaveButton() {
+		var save = form.querySelector('button[name="action"][value="save"]');
+		if (!save) return;
+		save.disabled = !dirty || !!editor.querySelector("[data-uploading]");
+		save.title = dirty ? "Save changes" : "All changes are saved";
 	}
 
 	if (publishAtInput) {
@@ -204,6 +216,7 @@
 		changeTimer = setTimeout(function () {
 			var p = payload();
 			dirty = differsFromInitial(p);
+			updateSaveButton();
 
 			if (dirty) {
 				setStatus(autosaveOn ? "Editing…" : "Unsaved changes");
@@ -211,6 +224,7 @@
 				scheduleAutosave();
 			}
 
+			if (!dirty) { clearTimeout(autosaveTimer); setStatus("All changes saved"); }
 			updateStats();
 		}, 250);
 	}
@@ -218,7 +232,7 @@
 	Ed.on("change", contentChanged);
 
 	function writeBackup(p) {
-		try { localStorage.setItem(backupKey(), JSON.stringify({ title: p.title, tags: p.tags, body: p.body, ts: Date.now() })); } catch (e) { /* storage full or blocked */ }
+		try { localStorage.setItem(backupKey(), JSON.stringify({ title: p.title, tags: p.tags, publishAt: p.publishAt, body: p.body, ts: Date.now() })); } catch (e) { /* storage full or blocked */ }
 	}
 
 	function clearBackup() {
@@ -234,7 +248,7 @@
 	}
 
 	function autosave() {
-		if (!autosaveOn || submitting) return;
+		if (!autosaveOn || submitting || editor.querySelector("[data-uploading]")) return;
 		if (saving) { pending = true; return; }
 
 		var p = payload();
@@ -275,7 +289,9 @@
 				}
 
 				initial = p;
+				delete form.dataset.hasErrors;
 				dirty = differsFromInitial(payload());
+				updateSaveButton();
 				if (!dirty) clearBackup();
 				setStatus("Draft saved " + clock());
 			})
@@ -310,7 +326,7 @@
 		try { b = JSON.parse(raw); } catch (e) { clearBackup(); return; }
 
 		var serverTime = Number(form.dataset.updated) || 0;
-		var sameAsServer = b.title === initial.title && b.body === initial.body && (b.tags || "") === initial.tags;
+		var sameAsServer = b.title === initial.title && b.body === initial.body && (b.tags || "") === initial.tags && (b.publishAt || "") === initial.publishAt;
 		if (sameAsServer || (serverTime && b.ts <= serverTime)) { clearBackup(); return; }
 
 		banner.hidden = false;
@@ -325,6 +341,7 @@
 		restore.textContent = "Restore";
 		restore.addEventListener("click", function () {
 			if (titleEl) { titleEl.value = b.title; autoGrow(); }
+			if (publishAtInput) publishAtInput.value = b.publishAt || "";
 			Ed.load(b.body);
 			Ed.initHistory();
 			if (tagsHidden) {
@@ -426,6 +443,12 @@
 
 	form.addEventListener("submit", function (e) {
 		var action = e.submitter && e.submitter.value;
+		if (action !== "delete" && editor.querySelector("[data-uploading]")) {
+			e.preventDefault(); Ed.notice("Wait for uploads to finish before saving", true); return;
+		}
+		if (action !== "delete" && tagsInput && tagsInput.value.trim()) {
+			e.preventDefault(); tagsInput.focus(); Ed.notice("Add or remove the pending tag before saving", true); return;
+		}
 
 		if (action === "delete") {
 			if (!window.confirm("Delete this post permanently?")) { e.preventDefault(); return; }
@@ -569,7 +592,7 @@
 		if (k === "s") {
 			e.preventDefault();
 			var save = form.querySelector('button[name="action"][value="save"]');
-			if (save) form.requestSubmit(save);
+			if (save && !save.disabled) form.requestSubmit(save);
 		} else if (k === "p" && e.shiftKey) {
 			e.preventDefault();
 			togglePreview();
@@ -601,6 +624,8 @@
 
 	if (titleEl) autoGrow();
 	updateStats();
+	dirty = differsFromInitial(initial);
+	updateSaveButton();
 	checkBackup();
 
 	if (!Ed.postId && titleEl) titleEl.focus();

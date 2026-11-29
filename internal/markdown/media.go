@@ -23,12 +23,17 @@ var (
 // srcset variants when hasAsset reports that those variants exist in storage.
 func RewriteMedia(h string, publicURL string, hasAsset func(name string) bool) string {
 	publicURL = strings.TrimRight(publicURL, "/")
-	rewrite := func(name string) string {
+	return RewriteMediaURLs(h, func(name string) string {
 		if publicURL != "" {
 			return publicURL + "/" + name
 		}
 		return "/media/" + name
-	}
+	}, hasAsset)
+}
+
+// RewriteMediaURLs resolves each object independently so draft files can be
+// served locally while already published objects use a CDN.
+func RewriteMediaURLs(h string, rewrite func(string) string, hasAsset func(string) bool) string {
 
 	if strings.Contains(h, "<video") {
 		h = videoSrcRe.ReplaceAllStringFunc(h, func(m string) string {
