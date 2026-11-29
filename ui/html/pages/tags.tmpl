@@ -1,0 +1,14 @@
+{{define "title"}}Tags{{end}}
+
+{{define "main"}}
+	<h1>Tags</h1>
+	{{if .Tags}}
+		<ul class="tag-cloud">
+			{{range .Tags}}
+				<li><a class="tag" href="/tag/{{.Slug}}">#{{.Name}} <span class="count">{{.Count}}</span></a></li>
+			{{end}}
+		</ul>
+	{{else}}
+		<p class="empty">No tags on published posts yet.</p>
+	{{end}}
+{{end}}

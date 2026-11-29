@@ -1,0 +1,7 @@
+{{define "title"}}#{{.Tag.Name}}{{end}}
+
+{{define "main"}}
+	<h1 class="tag-heading">#{{.Tag.Name}}</h1>
+	{{template "postList" .}}
+	{{template "pagination" .}}
+{{end}}

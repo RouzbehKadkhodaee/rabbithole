@@ -1,0 +1,67 @@
+{{define "title"}}Admin · Media Library{{end}}
+
+{{define "main"}}
+	<div class="admin-header">
+		<h1>Media Library</h1>
+		<div class="admin-header-actions">
+			<a class="button" href="/admin/">← Posts</a>
+			{{if .UnusedCount}}
+				<form action="/admin/media/cleanup" method="POST" class="inline" data-confirm="Delete unused media older than the selected age?">
+					<input type="hidden" name="_csrf" value="{{.CSRF}}">
+					<select name="min_age_hours" aria-label="Minimum age">
+						<option value="24" selected>Unused &gt; 24h</option>
+						<option value="168">Unused &gt; 7 days</option>
+						<option value="0">All unused</option>
+					</select>
+					<button type="submit" class="button danger">Delete unused ({{.UnusedCount}})</button>
+				</form>
+			{{end}}
+		</div>
+	</div>
+
+	<p class="meta">{{len .MediaItems}} assets · {{byteSize .MediaTotal}} total (including responsive variants)</p>
+
+	{{if .MediaItems}}
+		<div class="media-grid">
+			{{range .MediaItems}}
+				<div class="media-card">
+					<div class="media-thumb">
+						{{if eq .Kind "video"}}
+							<video src="{{.URL}}" preload="metadata" muted></video>
+						{{else}}
+							<img src="{{.URL}}" alt="" loading="lazy">
+						{{end}}
+					</div>
+					<div class="media-card-body">
+						<code class="media-key">{{.Key}}</code>
+						<div class="meta">
+							<span>{{.Size}}</span>
+							{{if .VariantCount}}<span>+{{.VariantCount}} variants</span>{{end}}
+							{{if .InUse}}
+								<span class="pill pill-published">in use</span>
+							{{else}}
+								<span class="pill pill-archived">unused</span>
+							{{end}}
+						</div>
+						<div class="media-card-actions">
+							<a class="button ghost" href="{{.URL}}" target="_blank" rel="noopener">Open</a>
+							{{if .IsOrphan}}
+								<form action="/admin/media/delete" method="POST" data-confirm="Delete {{.Key}} and its variants permanently?">
+									<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+									<input type="hidden" name="key" value="{{.Key}}">
+									<button class="button danger" type="submit">Delete</button>
+								</form>
+							{{end}}
+						</div>
+					</div>
+				</div>
+			{{end}}
+		</div>
+	{{else}}
+		<p class="empty">No uploaded media files yet.</p>
+	{{end}}
+{{end}}
+
+{{define "scripts"}}
+	<script src="/static/js/admin.js?v={{.AssetVersion}}" defer></script>
+{{end}}

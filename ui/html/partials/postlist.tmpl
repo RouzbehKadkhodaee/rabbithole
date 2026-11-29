@@ -1,0 +1,19 @@
+{{define "postList"}}
+	{{if .Posts}}
+		<div class="post-list">
+			{{range .Posts}}
+				<article class="post-card">
+					<h2 dir="auto"><a href="/post/{{.Slug}}">{{.Title}}</a></h2>
+					<div class="meta">
+						<time>{{humanDate .PublishedAt}}</time>
+						<span>{{.ReadingTime}} min read</span>
+						{{range .Tags}}<a class="tag" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}
+					</div>
+					{{if .Excerpt}}<p class="excerpt" dir="auto">{{.Excerpt}}</p>{{end}}
+				</article>
+			{{end}}
+		</div>
+	{{else}}
+		<p class="empty">No posts here yet.</p>
+	{{end}}
+{{end}}

@@ -1,0 +1,73 @@
+{{define "title"}}Admin · Posts{{end}}
+
+{{define "main"}}
+	<div class="admin-header">
+		<h1>Posts</h1>
+		<div class="admin-header-actions">
+			<a class="button" href="/admin/media">Media</a>
+			<a class="button" href="/admin/security">Security</a>
+			<form action="/admin/avatar" method="POST" enctype="multipart/form-data" id="avatar-form" class="inline">
+				<input type="hidden" name="_csrf" value="{{.CSRF}}">
+				{{if .HasAvatar}}<img class="avatar" src="/avatar" alt="Your avatar" width="36" height="36">{{end}}
+				<button class="button" type="button" id="avatar-btn">{{if .HasAvatar}}Change avatar{{else}}Add avatar{{end}}</button>
+				<input type="file" id="avatar-file" name="file" accept=".png,.jpg,.jpeg,.webp" hidden>
+			</form>
+			<a class="button primary" href="/admin/posts/new">+ New post</a>
+		</div>
+	</div>
+
+	<nav class="tabs" aria-label="Filter posts">
+		<a href="/admin/" {{if eq .StatusFilter ""}}class="live" aria-current="page"{{end}}>All</a>
+		<a href="/admin/?status=draft" {{if eq .StatusFilter "draft"}}class="live" aria-current="page"{{end}}>Drafts</a>
+		<a href="/admin/?status=published" {{if eq .StatusFilter "published"}}class="live" aria-current="page"{{end}}>Published</a>
+		<a href="/admin/?status=archived" {{if eq .StatusFilter "archived"}}class="live" aria-current="page"{{end}}>Archived</a>
+	</nav>
+
+	{{if .Posts}}
+		<ul class="admin-list">
+			{{range .Posts}}
+				<li class="admin-item">
+					<div class="admin-item-info">
+						<a class="title" href="/admin/posts/{{.ID}}/edit" dir="auto">{{.Title}}</a>
+						<div class="meta">
+							{{if .IsScheduled}}
+								<span class="pill pill-scheduled">scheduled {{humanDate .PublishAt}}</span>
+							{{else}}
+								<span class="pill pill-{{.Status}}">{{.Status}}</span>
+							{{end}}
+							<time>updated {{humanDate .Updated}}</time>
+							{{range .Tags}}<span class="tag">#{{.Name}}</span>{{end}}
+						</div>
+					</div>
+					<div class="admin-item-actions">
+						<form action="/admin/posts/{{.ID}}/status" method="POST">
+							<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+							{{if eq .Status "draft"}}
+								<button class="button" name="action" value="publish">Publish</button>
+							{{else if eq .Status "published"}}
+								{{if not .IsScheduled}}<a class="button" href="/post/{{.Slug}}">View</a>{{end}}
+								<button class="button" name="action" value="unpublish">Unpublish</button>
+								<button class="button" name="action" value="archive">Archive</button>
+							{{else}}
+								<button class="button" name="action" value="draft">To drafts</button>
+								<button class="button" name="action" value="publish">Publish</button>
+							{{end}}
+						</form>
+						<form action="/admin/posts/{{.ID}}/delete" method="POST" data-confirm="Delete “{{.Title}}” permanently?">
+							<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+							<button class="button danger" type="submit">Delete</button>
+						</form>
+					</div>
+				</li>
+			{{end}}
+		</ul>
+	{{else}}
+		<p class="empty">No posts here yet. <a href="/admin/posts/new">Write the first one →</a></p>
+	{{end}}
+
+	{{template "pagination" .}}
+{{end}}
+
+{{define "scripts"}}
+	<script src="/static/js/admin.js?v={{.AssetVersion}}" defer></script>
+{{end}}

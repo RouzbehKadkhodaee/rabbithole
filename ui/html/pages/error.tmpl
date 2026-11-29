@@ -1,0 +1,10 @@
+{{define "title"}}{{.ErrorStatus}} · {{.SiteName}}{{end}}
+
+{{define "main"}}
+	<section class="error-page">
+		<p class="error-code">{{.ErrorStatus}}</p>
+		<h1>{{.ErrorTitle}}</h1>
+		<p class="empty">{{.ErrorMessage}}</p>
+		<p><a class="button" href="/">← Back to posts</a></p>
+	</section>
+{{end}}

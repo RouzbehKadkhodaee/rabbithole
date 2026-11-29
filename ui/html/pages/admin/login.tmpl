@@ -1,0 +1,16 @@
+{{define "title"}}Log in · {{.SiteName}}{{end}}
+
+{{define "main"}}
+	<h1>Admin log in</h1>
+	<form action="/admin/login" method="POST" novalidate class="narrow-form">
+		<input type="hidden" name="_csrf" value="{{.CSRF}}">
+		<div class="field">
+			<label for="password">Password</label>
+			{{with .Form.FieldErrors.password}}<p class="error" role="alert">{{.}}</p>{{end}}
+			<input type="password" name="password" id="password" autocomplete="current-password" autofocus>
+		</div>
+		<div class="field">
+			<button type="submit" class="button primary">Log in</button>
+		</div>
+	</form>
+{{end}}

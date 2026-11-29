@@ -1,0 +1,15 @@
+{{define "title"}}Search{{if .Query}} · {{.Query}}{{end}} · {{.SiteName}}{{end}}
+
+{{define "main"}}
+	<h1>Search</h1>
+	<form action="/search" method="GET" class="search-form" role="search">
+		<input type="search" name="q" value="{{.Query}}" placeholder="Search posts…" aria-label="Search posts" dir="auto" autofocus>
+		<button type="submit" class="button primary">Search</button>
+	</form>
+
+	{{if .Query}}
+		<p class="search-summary">{{.SearchCount}} {{if eq .SearchCount 1}}result{{else}}results{{end}} for “{{.Query}}”</p>
+		{{template "postList" .}}
+		{{template "pagination" .}}
+	{{end}}
+{{end}}

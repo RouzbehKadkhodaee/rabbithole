@@ -1,0 +1,56 @@
+{{define "base"}}
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="color-scheme" content="light dark">
+	<meta name="theme-color" content="#faf9f7" media="(prefers-color-scheme: light)">
+	<meta name="theme-color" content="#161513" media="(prefers-color-scheme: dark)">
+	<title>{{block "title" .}}{{.SiteName}}{{end}}</title>
+	{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+	{{if .CanonicalURL}}<link rel="canonical" href="{{.CanonicalURL}}">{{end}}
+	<meta property="og:site_name" content="{{.SiteName}}">
+	{{if .CanonicalURL}}<meta property="og:url" content="{{.CanonicalURL}}">{{end}}
+	{{if .OGImage}}<meta property="og:image" content="{{.OGImage}}"><meta name="twitter:card" content="summary_large_image">{{end}}
+	{{block "meta" .}}{{end}}
+	<link rel="alternate" type="application/rss+xml" title="{{.SiteName}}" href="/feed.xml">
+	<link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
+	<link rel="shortcut icon" href="/static/img/favicon.ico" type="image/x-icon">
+	<script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
+	{{if and .PlausibleDomain (not (hasPrefix .Path "/admin"))}}
+		<script defer data-domain="{{.PlausibleDomain}}" src="{{.PlausibleSrc}}"></script>
+	{{end}}
+</head>
+<body class="{{block "bodyclass" .}}{{end}}">
+	<a class="skip-link" href="#content">Skip to content</a>
+
+	<header class="site-header">
+		<nav class="wrap" aria-label="Main">
+			<a class="brand" href="/">{{.SiteName}}</a>
+			<div class="nav-links">
+				<a href="/" {{if eq .Path "/"}}class="live" aria-current="page"{{end}}>Posts</a>
+				<a href="/tags" {{if eq .Path "/tags"}}class="live" aria-current="page"{{end}}>Tags</a>
+				<a href="/search" {{if eq .Path "/search"}}class="live" aria-current="page"{{end}}>Search</a>
+				{{if .IsAdmin}}
+					<a href="/admin/" {{if hasPrefix .Path "/admin"}}class="live" aria-current="page"{{end}}>Admin</a>
+					{{if .HasAvatar}}<a href="/admin/" class="avatar-link" aria-label="Admin dashboard"><img class="avatar avatar-sm" src="/avatar" alt="" width="28" height="28"></a>{{end}}
+					<form class="inline" action="/admin/logout" method="POST">
+						<input type="hidden" name="_csrf" value="{{.CSRF}}">
+						<button class="linklike" type="submit">Log out</button>
+					</form>
+				{{end}}
+			</div>
+		</nav>
+	</header>
+
+	<main class="wrap" id="content">
+		{{if .Flash}}<div class="flash" role="status">{{.Flash}}</div>{{end}}
+		{{template "main" .}}
+	</main>
+
+	<footer class="site-footer">© {{.CurrentYear}} {{.SiteName}} · <a href="/feed.xml">RSS</a></footer>
+	{{block "scripts" .}}{{end}}
+</body>
+</html>
+{{end}}

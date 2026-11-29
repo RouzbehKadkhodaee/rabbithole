@@ -1,0 +1,18 @@
+{{define "title"}}Two-factor authentication · {{.SiteName}}{{end}}
+
+{{define "main"}}
+	<h1>Two-factor verification</h1>
+	<p class="empty">Enter the 6-digit code from your authenticator app.</p>
+	<form action="/admin/login/totp" method="POST" novalidate class="narrow-form">
+		<input type="hidden" name="_csrf" value="{{.CSRF}}">
+		<div class="field">
+			<label for="code">Authenticator code</label>
+			{{with .Form.FieldErrors.code}}<p class="error" role="alert">{{.}}</p>{{end}}
+			<input type="text" name="code" id="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" maxlength="6" autofocus>
+		</div>
+		<div class="field">
+			<button type="submit" class="button primary">Verify</button>
+			<a class="button ghost" href="/admin/login">Back</a>
+		</div>
+	</form>
+{{end}}
