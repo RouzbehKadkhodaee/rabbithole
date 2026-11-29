@@ -31,7 +31,6 @@ type templateData struct {
 
 	PlausibleDomain string
 	PlausibleSrc    string
-	Giscus          giscusConfig
 
 	Post models.Post
 	// Posts backs list views (home, tag, search, admin dashboard).

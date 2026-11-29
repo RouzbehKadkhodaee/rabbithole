@@ -32,10 +32,6 @@ func (app *application) buildCSP(isAdmin bool) string {
 				connectSrc += " " + origin
 			}
 		}
-		if app.giscus.Enabled() {
-			scriptSrc += " https://giscus.app"
-			frameSrc += " https://giscus.app"
-		}
 	}
 
 	csp := "default-src 'self'; " +

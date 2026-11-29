@@ -64,7 +64,6 @@ func (app *application) newTemplateData(r *http.Request) templateData {
 		AssetVersion:    app.assetVersion,
 		PlausibleDomain: app.plausibleDomain,
 		PlausibleSrc:    app.plausibleSrc,
-		Giscus:          app.giscus,
 	}
 
 	if app.siteURL != "" {

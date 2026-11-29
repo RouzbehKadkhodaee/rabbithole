@@ -28,20 +28,6 @@ import (
 	"lets.go/ui"
 )
 
-type giscusConfig struct {
-	Repo       string
-	RepoID     string
-	Category   string
-	CategoryID string
-	Mapping    string
-	Theme      string
-	Lang       string
-}
-
-func (g giscusConfig) Enabled() bool {
-	return g.Repo != "" && g.RepoID != "" && g.Category != "" && g.CategoryID != ""
-}
-
 type application struct {
 	logger         *slog.Logger
 	posts          *models.PostModel
@@ -71,7 +57,6 @@ type application struct {
 
 	plausibleDomain string
 	plausibleSrc    string
-	giscus          giscusConfig
 }
 
 func main() {
@@ -100,6 +85,12 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+
+	tlsConfig, err := loadServerTLSConfig(os.Getenv("TLS_CERT_FILE"), os.Getenv("TLS_KEY_FILE"))
+	if err != nil {
+		logger.Error("invalid TLS configuration", "err", err)
+		os.Exit(1)
 	}
 
 	if *dsn == "" {
@@ -142,7 +133,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	secure := envBool("COOKIE_SECURE")
+	secure := tlsConfig != nil || envBool("COOKIE_SECURE")
 
 	sessionManager := scs.New()
 	sessionManager.Store = mysqlstore.New(db)
@@ -176,15 +167,6 @@ func main() {
 		trustProxy:        envBool("TRUST_PROXY"),
 		plausibleDomain:   strings.TrimSpace(os.Getenv("PLAUSIBLE_DOMAIN")),
 		plausibleSrc:      envOrDefault("PLAUSIBLE_SRC", "https://plausible.io/js/script.js"),
-		giscus: giscusConfig{
-			Repo:       strings.TrimSpace(os.Getenv("GISCUS_REPO")),
-			RepoID:     strings.TrimSpace(os.Getenv("GISCUS_REPO_ID")),
-			Category:   strings.TrimSpace(os.Getenv("GISCUS_CATEGORY")),
-			CategoryID: strings.TrimSpace(os.Getenv("GISCUS_CATEGORY_ID")),
-			Mapping:    envOrDefault("GISCUS_MAPPING", "pathname"),
-			Theme:      envOrDefault("GISCUS_THEME", "preferred_color_scheme"),
-			Lang:       envOrDefault("GISCUS_LANG", "en"),
-		},
 	}
 	app.renders = newRenderCache(app.renderPostHTML)
 
@@ -195,9 +177,10 @@ func main() {
 	app.formDecoder.IgnoreUnknownKeys(true)
 
 	srv := &http.Server{
-		Addr:     *addr,
-		Handler:  app.routes(),
-		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		Addr:      *addr,
+		TLSConfig: tlsConfig,
+		Handler:   app.routes(),
+		ErrorLog:  slog.NewLogLogger(logger.Handler(), slog.LevelError),
 
 		// ReadTimeout is deliberately modest; the upload handlers extend
 		// their own deadlines so large videos still work on slow links.
@@ -229,9 +212,14 @@ func main() {
 		close(shutdown)
 	}()
 
-	logger.Info("starting server", "addr", *addr, "secure_cookies", secure)
+	logger.Info("starting server", "addr", *addr, "secure_cookies", secure, "tls", tlsConfig != nil)
 
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if tlsConfig != nil {
+		err = srv.ListenAndServeTLS("", "")
+	} else {
+		err = srv.ListenAndServe()
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Error(err.Error())
 		os.Exit(1)
 	}

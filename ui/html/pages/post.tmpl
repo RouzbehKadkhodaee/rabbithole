@@ -56,24 +56,5 @@
 		</section>
 	{{end}}
 
-	{{if .Giscus.Enabled}}
-		<section class="comments" aria-label="Comments">
-			<script src="https://giscus.app/client.js"
-				data-repo="{{.Giscus.Repo}}"
-				data-repo-id="{{.Giscus.RepoID}}"
-				data-category="{{.Giscus.Category}}"
-				data-category-id="{{.Giscus.CategoryID}}"
-				data-mapping="{{.Giscus.Mapping}}"
-				data-strict="0"
-				data-reactions-enabled="1"
-				data-emit-metadata="0"
-				data-input-position="bottom"
-				data-theme="{{.Giscus.Theme}}"
-				data-lang="{{.Giscus.Lang}}"
-				crossorigin="anonymous"
-				async>
-			</script>
-		</section>
-	{{end}}
 </article>
 {{end}}

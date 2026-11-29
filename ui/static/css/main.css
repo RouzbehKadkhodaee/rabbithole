@@ -464,7 +464,6 @@ input[type="text"], input[type="password"], input[type="email"], input[type="url
 .related-posts li a { color: var(--fg); text-decoration: none; font-weight: 500; }
 .related-posts li a:hover { color: var(--accent); }
 
-.comments { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
 
 .search-form { display: flex; gap: 0.6rem; margin-bottom: 1.25rem; }
 .search-form input[type="search"] {
@@ -1479,7 +1478,7 @@ body:not(.is-editor) .editor-toolbar { top: var(--header-h); }
 }
 
 @media print {
-	.site-header, .site-footer, .admin-actions, .skip-link, .post-nav, .related-posts, .comments, .theme-toggle { display: none; }
+	.site-header, .site-footer, .admin-actions, .skip-link, .post-nav, .related-posts, .theme-toggle { display: none; }
 	body { background: #fff; color: #000; }
 	.markdown { font-size: 11pt; }
 	.markdown figure, .markdown pre, .markdown blockquote, .markdown table { break-inside: avoid; }

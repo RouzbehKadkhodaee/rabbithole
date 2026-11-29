@@ -85,18 +85,17 @@ func TestCSPBuilder(t *testing.T) {
 
 	app.plausibleDomain = "blog.example.com"
 	app.plausibleSrc = "https://plausible.io/js/script.js"
-	app.giscus = giscusConfig{Repo: "u/r", RepoID: "1", Category: "c", CategoryID: "2"}
 	app.mediaPublicURL = "https://cdn.example.com/blog"
 
 	pub := app.buildCSP(false)
-	for _, want := range []string{"https://plausible.io", "https://giscus.app", "https://cdn.example.com"} {
+	for _, want := range []string{"https://plausible.io", "https://cdn.example.com"} {
 		if !strings.Contains(pub, want) {
 			t.Errorf("public CSP missing %s: %s", want, pub)
 		}
 	}
 
 	adm := app.buildCSP(true)
-	if strings.Contains(adm, "giscus.app") || !strings.Contains(adm, "style-src-attr 'unsafe-inline'") {
+	if strings.Contains(adm, "plausible.io") || !strings.Contains(adm, "style-src-attr 'unsafe-inline'") {
 		t.Errorf("admin CSP wrong: %s", adm)
 	}
 }

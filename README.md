@@ -58,7 +58,9 @@ directory (real environment variables win).
 | `SITE_NAME`            | Title shown in the header (default "My Blog")                         |
 | `SITE_URL`             | Canonical origin, e.g. `https://example.com` (canonical, OG, sitemap) |
 | `SITE_DESCRIPTION`     | Default meta description and RSS channel description                  |
-| `COOKIE_SECURE`        | `true` behind HTTPS: Secure cookies + HSTS                            |
+| `COOKIE_SECURE`        | `true` behind an HTTPS reverse proxy; automatically enabled with direct TLS |
+| `TLS_CERT_FILE`        | PEM certificate chain path for direct HTTPS; requires `TLS_KEY_FILE` |
+| `TLS_KEY_FILE`         | PEM private key path for direct HTTPS; requires `TLS_CERT_FILE` |
 | `TRUST_PROXY`          | `true` behind a reverse proxy, so client IP uses `X-Forwarded-For`    |
 | `DATA_DIR`             | Where local uploads and the avatar live (default `./data`)            |
 | `ADDR`                 | Listen address (default `:4000`)                                      |
@@ -70,13 +72,31 @@ directory (real environment variables win).
 | `MEDIA_PUBLIC_URL`     | Public CDN/R2 base URL for media (e.g. `https://media.example.com`)   |
 | `PLAUSIBLE_DOMAIN`     | Optional Plausible Analytics domain (disabled when empty)             |
 | `PLAUSIBLE_SRC`        | Plausible script URL (default `https://plausible.io/js/script.js`)    |
-| `GISCUS_REPO`          | Optional Giscus `owner/repo` for post comments (all 4 vars required)  |
-| `GISCUS_REPO_ID`       | Giscus repository ID                                                  |
-| `GISCUS_CATEGORY`      | Giscus category name                                                  |
-| `GISCUS_CATEGORY_ID`   | Giscus category ID                                                    |
-| `GISCUS_MAPPING`       | Giscus mapping (default `pathname`)                                   |
-| `GISCUS_THEME`         | Giscus theme (default `preferred_color_scheme`)                       |
-| `GISCUS_LANG`          | Giscus language (default `en`)                                        |
+
+## Optional direct HTTPS
+
+The server uses HTTP by default. To serve HTTPS directly, provide both PEM file
+paths in `.env` (or environment variables), using paths readable by the service:
+
+```dotenv
+ADDR=:8443
+SITE_URL=https://blog.example.com:8443
+TLS_CERT_FILE=/etc/blog/tls/fullchain.pem
+TLS_KEY_FILE=/etc/blog/tls/privkey.pem
+TRUST_PROXY=false
+```
+
+Use the address and canonical URL appropriate for your deployment. Direct TLS
+accepts TLS 1.2 or newer and automatically enables Secure session cookies and
+HSTS, including when `COOKIE_SECURE=false`. An incomplete certificate/key pair,
+unreadable file, or mismatched pair stops startup. Certificates are loaded at
+startup; restart the service after renewal. Certificate files and private keys
+should live outside the source repository.
+
+When an HTTPS reverse proxy such as Caddy terminates TLS, leave both TLS paths
+unset, bind the blog to localhost, and set `COOKIE_SECURE=true` and
+`TRUST_PROXY=true`. Direct TLS uses one listener; it does not open an additional
+HTTP port or obtain/renew certificates.
 
 ## Database
 
@@ -180,7 +200,7 @@ Open **New post**. It is a single column that looks like the published page.
 
 - Everything is sanitized with a bluemonday allow-list on both save and render.
 - Strict Content-Security-Policy (no inline scripts or styles on public pages;
-  Plausible/Giscus/CDN hosts are added only when configured).
+  Plausible/CDN hosts are added only when configured).
 - Admin passwords can be stored as bcrypt hashes (`/admin/security` or
   `ADMIN_PASSWORD_HASH`), with optional RFC 6238 TOTP 2FA and a `login_events`
   audit log on `/admin/security`.
