@@ -79,33 +79,26 @@ func newTestApp(t *testing.T) (*application, *sql.DB) {
 
 func TestCSPBuilder(t *testing.T) {
 	app := &application{}
-	base := app.buildCSP(false)
-	if strings.Contains(base, "giscus.app") || strings.Contains(base, "plausible.io") || strings.Contains(base, "unsafe-inline") {
-		t.Fatalf("unexpected directives in default public CSP: %s", base)
-	}
-
-	app.plausibleDomain = "blog.example.com"
-	app.plausibleSrc = "https://plausible.io/js/script.js"
 	app.mediaPublicURL = "https://cdn.example.com/blog"
-
-	pub := app.buildCSP(false)
-	for _, want := range []string{"https://plausible.io", "https://cdn.example.com"} {
-		if !strings.Contains(pub, want) {
-			t.Errorf("public CSP missing %s: %s", want, pub)
+	for _, admin := range []bool{false, true} {
+		csp := app.buildCSP(admin)
+		if strings.Contains(csp, "plausible.io") || strings.Contains(csp, "giscus.app") || strings.Contains(csp, "script-src 'self' https:") {
+			t.Fatalf("unexpected third-party script permission: %s", csp)
 		}
-	}
-
-	adm := app.buildCSP(true)
-	if strings.Contains(adm, "plausible.io") || !strings.Contains(adm, "style-src-attr 'unsafe-inline'") {
-		t.Errorf("admin CSP wrong: %s", adm)
+		if !strings.Contains(csp, "https://cdn.example.com") {
+			t.Fatalf("CDN media origin missing: %s", csp)
+		}
+		if strings.Contains(csp, "style-src-attr 'unsafe-inline'") != admin {
+			t.Fatalf("admin style exception wrong: %s", csp)
+		}
 	}
 }
 
-func TestPublicEndpointsAndFeeds(t *testing.T) {
+func TestPublicEndpointsAndSitemap(t *testing.T) {
 	app, _ := newTestApp(t)
 	h := app.routes()
 
-	id, err := app.posts.Insert("RSS Test Post", "<p>Body for RSS and sitemap.</p>", models.StatusPublished, "go", "")
+	id, err := app.posts.Insert("Public Test Post", "<p>Body for the public pages and sitemap.</p>", models.StatusPublished, "go", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,11 +110,12 @@ func TestPublicEndpointsAndFeeds(t *testing.T) {
 		substr string
 	}{
 		{"/", http.StatusOK, "welcome-title"},
-		{"/posts", http.StatusOK, "RSS Test Post"},
+		{"/posts", http.StatusOK, "Public Test Post"},
 		{"/robots.txt", http.StatusOK, "Disallow: /admin"},
-		{"/feed.xml", http.StatusOK, "<rss version=\"2.0\""},
-		{"/sitemap.xml", http.StatusOK, "/post/rss-test-post"},
-		{"/search?q=RSS", http.StatusOK, "RSS Test Post"},
+		{"/feed.xml", http.StatusNotFound, "Page not found"},
+		{"/rss.xml", http.StatusNotFound, "Page not found"},
+		{"/sitemap.xml", http.StatusOK, "/post/public-test-post"},
+		{"/search?q=Public", http.StatusOK, "Public Test Post"},
 		{"/favicon.ico", http.StatusNoContent, ""},
 		{"/no-such-page-xyz", http.StatusNotFound, "Page not found"},
 	} {
@@ -133,6 +127,9 @@ func TestPublicEndpointsAndFeeds(t *testing.T) {
 		}
 		if tc.substr != "" && !strings.Contains(rr.Body.String(), tc.substr) {
 			t.Errorf("GET %s body missing %q", tc.path, tc.substr)
+		}
+		if strings.Contains(rr.Body.String(), `href="/feed.xml"`) || strings.Contains(rr.Body.String(), "data-domain=") {
+			t.Errorf("GET %s includes removed feed or analytics markup", tc.path)
 		}
 		if len(rr.Result().Cookies()) > 0 {
 			t.Errorf("GET %s set cookies for anonymous visitor!", tc.path)

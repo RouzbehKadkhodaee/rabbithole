@@ -146,7 +146,7 @@ await step('todo list, toggle, table, code language, find/replace, and drag-reor
   assert((await ser(page)).includes('Buy tea'), 'find/replace did not update text');
   await page.click('#find-close');
 
-  // Publish & verify public rendering, Chroma, Dark Mode, Search, RSS, Sitemap, 404
+  // Publish & verify public rendering, Chroma, Dark Mode, Search, Sitemap, 404
   await Promise.all([page.waitForLoadState('load'), page.click('button[value="publish"]')]);
   const pub = await context.newPage();
   const res = await pub.goto(BASE + '/post/blocks-showcase');
@@ -160,11 +160,9 @@ await step('todo list, toggle, table, code language, find/replace, and drag-reor
   const theme = await pub.evaluate(() => document.documentElement.getAttribute('data-theme'));
   assert(theme === 'light' || theme === 'dark', 'theme not toggled: ' + theme);
 
-  // Search, RSS, Sitemap, 404
-  await pub.goto(BASE + '/search?q=tea');
+  // Search, Sitemap, 404
+  await pub.goto(BASE + '/search?q=Blocks%20Showcase');
   assert((await pub.content()).includes('Blocks Showcase'), 'search missing post');
-  const rss = await pub.goto(BASE + '/feed.xml');
-  assert(rss.status() === 200 && (await pub.content()).includes('Blocks Showcase'), 'rss failed');
   const sm = await pub.goto(BASE + '/sitemap.xml');
   assert(sm.status() === 200 && (await pub.content()).includes('/post/blocks-showcase'), 'sitemap failed');
   const nf = await pub.goto(BASE + '/definitely-not-found-404');

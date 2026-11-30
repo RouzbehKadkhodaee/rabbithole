@@ -5,11 +5,9 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"lets.go/internal/markdown"
 	"lets.go/internal/models"
@@ -256,88 +254,6 @@ func (app *application) baseURL(r *http.Request) string {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host
-}
-
-type rssDocument struct {
-	XMLName xml.Name   `xml:"rss"`
-	Version string     `xml:"version,attr"`
-	Channel rssChannel `xml:"channel"`
-}
-
-type rssChannel struct {
-	Title       string    `xml:"title"`
-	Link        string    `xml:"link"`
-	Description string    `xml:"description"`
-	PubDate     string    `xml:"pubDate,omitempty"`
-	Items       []rssItem `xml:"item"`
-}
-
-type rssItem struct {
-	Title       string `xml:"title"`
-	Link        string `xml:"link"`
-	GUID        string `xml:"guid"`
-	PubDate     string `xml:"pubDate"`
-	Description string `xml:"description"`
-}
-
-func (app *application) rssFeed(w http.ResponseWriter, r *http.Request) {
-	posts, err := app.posts.AllPublishedForFeed(30)
-	if err != nil {
-		app.serverError(w, r, err)
-		return
-	}
-
-	base := app.baseURL(r)
-	desc := app.siteDescription
-	if desc == "" {
-		desc = app.siteName
-	}
-
-	items := make([]rssItem, 0, len(posts))
-	for _, p := range posts {
-		rendered := app.renders.get(p)
-		link := base + "/post/" + p.Slug
-		pub := p.EffectivePublishedAt()
-		pubStr := ""
-		if pub.Valid {
-			pubStr = pub.Time.UTC().Format(time.RFC1123Z)
-		}
-		description := string(rendered.HTML)
-		if p.Intro != "" {
-			description = "<p>" + html.EscapeString(p.Intro) + "</p>" + description
-		}
-		items = append(items, rssItem{
-			Title:       p.Title,
-			Link:        link,
-			GUID:        link,
-			PubDate:     pubStr,
-			Description: description,
-		})
-	}
-
-	doc := rssDocument{
-		Version: "2.0",
-		Channel: rssChannel{
-			Title:       app.siteName,
-			Link:        base + "/",
-			Description: desc,
-			Items:       items,
-		},
-	}
-	if len(items) > 0 && items[0].PubDate != "" {
-		doc.Channel.PubDate = items[0].PubDate
-	}
-
-	var buf bytes.Buffer
-	buf.WriteString(xml.Header)
-	if err := xml.NewEncoder(&buf).Encode(doc); err != nil {
-		app.serverError(w, r, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=600")
-	w.Write(buf.Bytes())
 }
 
 type sitemapURLSet struct {

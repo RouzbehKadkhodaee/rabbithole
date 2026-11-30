@@ -80,7 +80,7 @@ func TestPostModelLifecycleSearchScheduleAndRelated(t *testing.T) {
 	}
 
 	// Search should find id1 and not id3.
-	found, total, err := m.Search("Goroutines", 1, 10)
+	found, total, err := m.Search("Concurrency", 1, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,8 +167,8 @@ func TestPostIntroductionRoundTrip(t *testing.T) {
 	if err != nil || published.Intro != post.Intro {
 		t.Fatalf("published=%+v error=%v", published, err)
 	}
-	if found, total, err := m.Search("مقدمه", 1, 10); err != nil || total != 1 || found[0].ID != id {
-		t.Fatalf("intro search: posts=%+v total=%d err=%v", found, total, err)
+	if found, total, err := m.Search("مقدمه", 1, 10); err != nil || total != 0 || len(found) != 0 {
+		t.Fatalf("intro-only term should not match: posts=%+v total=%d err=%v", found, total, err)
 	}
 	if err := m.Update(id, post.Title, post.Body, "writing", "Updated introduction."); err != nil {
 		t.Fatal(err)
@@ -179,5 +179,69 @@ func TestPostIntroductionRoundTrip(t *testing.T) {
 	}
 	if _, err := m.Insert("Too long", "", StatusDraft, "", strings.Repeat("ف", 401)); err == nil {
 		t.Fatal("accepted introduction over 400 characters")
+	}
+}
+
+func TestTitleSearchPrecisionAndPagination(t *testing.T) {
+	m := &PostModel{DB: openTestDB(t)}
+	add := func(title, body, intro, status string) int {
+		t.Helper()
+		id, err := m.Insert(title, body, status, "", intro)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = m.Delete(id) })
+		return id
+	}
+	first := add("Nebula Concurrency in Go", "<p>bodyneedle should not match.</p>", "introneedle should not match.", StatusPublished)
+	second := add("Nebula Go Services", "<p>Another post.</p>", "", StatusPublished)
+	persian := add("Nebula کتاب‌های پزشكي", "", "", StatusPublished)
+	literal := add("Nebula 100% a_b x=y", "", "", StatusPublished)
+	add("Nebula private draft", "", "", StatusDraft)
+	add("Nebula private archived", "", "", StatusArchived)
+	future := add("Nebula private future", "", "", StatusPublished)
+	if err := m.SetPublishAt(future, sql.NullTime{Time: time.Now().UTC().Add(time.Hour), Valid: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		q   string
+		ids []int
+	}{
+		{"NEBULA go", []int{first, second}},
+		{"Go Nebula concurrency", []int{first}},
+		{"Nebula Go nonexistent", nil},
+		{"bodyneedle", nil}, {"introneedle", nil}, {"<p>", nil},
+		{"Nebula private", nil}, {" \t\n ", nil},
+		{"Nebula کتابهاي پزشکی", []int{persian}},
+		{"Nebula کتاب‌های پزشكي", []int{persian}},
+		{"Nebula %", []int{literal}}, {"Nebula _", []int{literal}}, {"Nebula x=y", []int{literal}},
+		{"' OR 1=1 --", nil},
+	} {
+		t.Run(tc.q, func(t *testing.T) {
+			posts, total, err := m.Search(tc.q, 1, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if total != len(tc.ids) || len(posts) != len(tc.ids) {
+				t.Fatalf("query %q total=%d results=%+v expected=%v", tc.q, total, posts, tc.ids)
+			}
+			want := map[int]bool{}
+			for _, id := range tc.ids {
+				want[id] = true
+			}
+			for _, p := range posts {
+				if !want[p.ID] {
+					t.Fatalf("unexpected match: %+v", p)
+				}
+			}
+		})
+	}
+	page1, total, err := m.Search("Nebula Go", 1, 1)
+	if err != nil || total != 2 || len(page1) != 1 {
+		t.Fatalf("first page: %+v %d %v", page1, total, err)
+	}
+	page2, total, err := m.Search("Nebula Go", 2, 1)
+	if err != nil || total != 2 || len(page2) != 1 || page1[0].ID == page2[0].ID {
+		t.Fatalf("second page: %+v %d %v", page2, total, err)
 	}
 }

@@ -14,13 +14,9 @@
 	{{if .CanonicalURL}}<meta property="og:url" content="{{.CanonicalURL}}">{{end}}
 	{{if .OGImage}}<meta property="og:image" content="{{.OGImage}}"><meta name="twitter:card" content="summary_large_image">{{end}}
 	{{block "meta" .}}{{end}}
-	<link rel="alternate" type="application/rss+xml" title="{{.SiteName}}" href="/feed.xml">
 	<link rel="stylesheet" href="/static/css/main.css?v={{.AssetVersion}}">
 	{{if .SiteIcon}}<link rel="icon" href="{{.SiteIcon}}">{{end}}
 	<script src="/static/js/theme.js?v={{.AssetVersion}}"></script>
-	{{if and .PlausibleDomain (not (hasPrefix .Path "/admin"))}}
-		<script defer data-domain="{{.PlausibleDomain}}" src="{{.PlausibleSrc}}"></script>
-	{{end}}
 </head>
 <body class="{{block "bodyclass" .}}{{end}}">
 	<a class="skip-link" href="#content">Skip to content</a>
@@ -37,7 +33,7 @@
 					<summary aria-label="Search posts" title="Search posts">{{template "searchIcon" .}}</summary>
 					<form action="/search" method="GET" role="search" class="nav-search-form">
 						<label for="nav-query">Search the writing</label>
-						<div><input id="nav-query" type="search" name="q" placeholder="Find a post…" dir="auto" required><button type="submit" class="icon-button" aria-label="Submit search">{{template "searchIcon" .}}</button></div>
+						<div><input id="nav-query" type="search" name="q" placeholder="Find a post by title…" dir="auto" required><button type="submit" class="icon-button" aria-label="Submit search">{{template "searchIcon" .}}</button></div>
 					</form>
 				</details>
 				{{if .IsAdmin}}
@@ -57,7 +53,7 @@
 		{{template "main" .}}
 	</main>
 
-	<footer class="site-footer">© {{.CurrentYear}} {{.SiteName}} · <a href="/feed.xml">RSS</a></footer>
+	<footer class="site-footer">© {{.CurrentYear}} {{.SiteName}}</footer>
 	<script src="/static/js/site.js?v={{.AssetVersion}}" defer></script>
 	{{block "scripts" .}}{{end}}
 </body>

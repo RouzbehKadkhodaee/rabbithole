@@ -394,54 +394,49 @@ func (m *PostModel) AllTagNames() ([]string, error) {
 	return names, rows.Err()
 }
 
-// Search finds published posts matching query using FULLTEXT search (with
-// a LIKE fallback for short queries or non-token substrings).
+// Search matches every query term against titles only. Body markup and
+// introductions never contribute matches, and LIKE wildcards are literal.
 func (m *PostModel) Search(query string, page, perPage int) ([]Post, int, error) {
-	q := strings.TrimSpace(query)
-	if q == "" {
+	terms := strings.Fields(normalizeTitleQuery(query))
+	if len(terms) == 0 {
 		return nil, 0, nil
 	}
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 {
+		perPage = 10
+	}
 
+	// Normalize common Arabic variants and Persian half-spaces on both sides.
+	const title = "REPLACE(REPLACE(REPLACE(REPLACE(title, 'ي', 'ی'), 'ى', 'ی'), 'ك', 'ک'), '‌', '')"
+	where := publicWhere
+	args := make([]any, 0, len(terms)+2)
+	for _, term := range terms {
+		where += " AND " + title + " LIKE ? ESCAPE '='"
+		args = append(args, "%"+escapeLike(term)+"%")
+	}
 	var total int
-	useLike := utf8.RuneCountInString(q) < 3
-	if !useLike {
-		if err := m.DB.QueryRow(`SELECT COUNT(*) FROM posts WHERE `+publicWhere+` AND MATCH(title, intro, body) AGAINST (? IN NATURAL LANGUAGE MODE)`, q).Scan(&total); err != nil {
-			useLike = true
-		} else if total == 0 {
-			useLike = true
-		}
+	if err := m.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE "+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
 	}
-
-	var posts []Post
-	var err error
-	if !useLike {
-		posts, err = m.queryPosts(`
-			SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
-			FROM posts
-			WHERE `+publicWhere+` AND MATCH(title, intro, body) AGAINST (? IN NATURAL LANGUAGE MODE)
-			ORDER BY MATCH(title, intro, body) AGAINST (? IN NATURAL LANGUAGE MODE) DESC, COALESCE(publish_at, published_at) DESC
-			LIMIT ? OFFSET ?`, q, q, perPage, (page-1)*perPage)
-	} else {
-		like := "%" + escapeLike(q) + "%"
-		if err = m.DB.QueryRow(`SELECT COUNT(*) FROM posts WHERE `+publicWhere+` AND (title LIKE ? ESCAPE '\\' OR intro LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')`, like, like, like).Scan(&total); err != nil {
-			return nil, 0, err
-		}
-		posts, err = m.queryPosts(`
-			SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
-			FROM posts
-			WHERE `+publicWhere+` AND (title LIKE ? ESCAPE '\\' OR intro LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
-			ORDER BY COALESCE(publish_at, published_at) DESC, id DESC
-			LIMIT ? OFFSET ?`, like, like, like, perPage, (page-1)*perPage)
+	if total == 0 {
+		return nil, 0, nil
 	}
+	args = append(args, perPage, (page-1)*perPage)
+	posts, err := m.queryPosts(`SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
+ FROM posts WHERE `+where+` ORDER BY COALESCE(publish_at, published_at) DESC, id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, 0, err
 	}
-
 	if err := attachTags(m.DB, posts); err != nil {
 		return nil, 0, err
 	}
-
 	return posts, total, nil
+}
+
+func normalizeTitleQuery(query string) string {
+	return strings.NewReplacer("ي", "ی", "ى", "ی", "ك", "ک", "‌", "").Replace(query)
 }
 
 // ValidateTags rejects tags that would otherwise be silently omitted on save.
@@ -464,7 +459,7 @@ func ValidateTags(raw string) error {
 }
 
 func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+	return strings.NewReplacer("=", "==", "%", "=%", "_", "=_").Replace(s)
 }
 
 // PrevNext returns the ID, title and slug of the chronologically older
@@ -522,19 +517,6 @@ func (m *PostModel) Related(postID, limit int) ([]Post, error) {
 		GROUP BY p.id, p.title, p.slug, p.updated, p.published_at, p.publish_at
 		ORDER BY COUNT(pt.tag_id) DESC, COALESCE(p.publish_at, p.published_at) DESC, p.id DESC
 		LIMIT ?`, postID, postID, limit)
-}
-
-// AllPublishedForFeed returns full published posts ordered newest-first for RSS.
-func (m *PostModel) AllPublishedForFeed(limit int) ([]Post, error) {
-	if limit <= 0 {
-		limit = 100
-	}
-	return m.queryPosts(`
-		SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
-		FROM posts
-		WHERE `+publicWhere+`
-		ORDER BY COALESCE(publish_at, published_at) DESC, id DESC
-		LIMIT ?`, limit)
 }
 
 // PublishedForSitemap returns only metadata needed to build the sitemap.

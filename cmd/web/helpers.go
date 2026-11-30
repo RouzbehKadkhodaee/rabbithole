@@ -66,8 +66,6 @@ func (app *application) newTemplateData(r *http.Request) templateData {
 		IsAdmin:         app.isAuthenticated(r),
 		HasAvatar:       hasAvatar,
 		AssetVersion:    app.assetVersion,
-		PlausibleDomain: app.plausibleDomain,
-		PlausibleSrc:    app.plausibleSrc,
 	}
 
 	if app.siteURL != "" {

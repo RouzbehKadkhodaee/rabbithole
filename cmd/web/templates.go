@@ -39,9 +39,6 @@ type templateData struct {
 	Spotify                                                           spotify.View
 	SpotifyConfigured, SpotifyConnected, SpotifySharing               bool
 
-	PlausibleDomain string
-	PlausibleSrc    string
-
 	Post models.Post
 	// Posts backs list views (home, tag, search, admin dashboard).
 	Posts        []models.Post

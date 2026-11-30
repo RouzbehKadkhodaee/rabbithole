@@ -6,8 +6,8 @@ models and reusable packages, `ui/` for embedded templates and assets.
 
 Public pages are server-rendered HTML with automatic light/dark theme support
 (`prefers-color-scheme` plus a tiny progressive-enhancement `theme.js` toggle
-with zero inline JavaScript), full RTL/Persian typography, RSS/sitemap, and
-full-text search. The admin has a Notion-style block editor written in vanilla
+with zero inline JavaScript), full RTL/Persian typography, a sitemap, and
+title search. The admin has a Notion-style block editor written in vanilla
 JS (no build step, no framework).
 
 ## Request and publishing workflow
@@ -58,7 +58,7 @@ directory (real environment variables win).
 | `ADMIN_PASSWORD_HASH`  | Optional bcrypt hash of the admin password                            |
 | `SITE_NAME`            | Title shown in the header (default "My Blog")                         |
 | `SITE_URL`             | Canonical origin, e.g. `https://example.com` (canonical, OG, sitemap) |
-| `SITE_DESCRIPTION`     | Default meta description and RSS channel description                  |
+| `SITE_DESCRIPTION`     | Default meta description                  |
 | `COOKIE_SECURE`        | `true` behind an HTTPS reverse proxy; automatically enabled with direct TLS |
 | `TLS_CERT_FILE`        | PEM certificate chain path for direct HTTPS; requires `TLS_KEY_FILE` |
 | `TLS_KEY_FILE`         | PEM private key path for direct HTTPS; requires `TLS_CERT_FILE` |
@@ -71,8 +71,6 @@ directory (real environment variables win).
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 S3 secret access key                                    |
 | `R2_BUCKET`            | Cloudflare R2 bucket name                                             |
 | `MEDIA_PUBLIC_URL`     | Public CDN/R2 base URL for media (e.g. `https://media.example.com`)   |
-| `PLAUSIBLE_DOMAIN`     | Optional Plausible Analytics domain (disabled when empty)             |
-| `PLAUSIBLE_SRC`        | Plausible script URL (default `https://plausible.io/js/script.js`)    |
 
 ## Optional direct HTTPS
 
@@ -240,7 +238,7 @@ Open **New post**. It is a single column that looks like the published page.
 
 - Everything is sanitized with a bluemonday allow-list on both save and render.
 - Strict Content-Security-Policy (no inline scripts or styles on public pages;
-  Plausible/CDN hosts are added only when configured).
+  media CDN hosts are added only when configured).
 - Admin passwords can be stored as bcrypt hashes (`/admin/security` or
   `ADMIN_PASSWORD_HASH`), with optional RFC 6238 TOTP 2FA and a `login_events`
   audit log on `/admin/security`.
@@ -325,3 +323,17 @@ lifetime. Remove any optional environment seed if it is no longer valid.
 The Spotify logo in `ui/static/img/spotify-logo.svg` comes from the
 [official Spotify design assets](https://developer.spotify.com/documentation/design).
 It is used only to attribute and link the listening card to Spotify.
+
+## Search
+
+Search matches titles only, requiring every query term to occur in the title
+(in any order, case-insensitively). It supports short and partial words, Persian
+half-spaces, and common Arabic/Persian letter variants. `%`, `_`, and `=` are
+literal characters, not wildcard commands. Bodies, HTML markup, introductions,
+and tags do not affect results; draft, archived, and future posts stay hidden.
+No fallback broadens a query when it has no matches. No database migration is
+needed for this change. The existing full-text index is no longer queried.
+
+RSS feeds and Plausible Analytics have been removed, including their public
+links, routes, script, and environment settings. `/feed.xml` and `/rss.xml`
+now return 404. The sitemap remains available.

@@ -10,11 +10,9 @@ import (
 )
 
 func (app *application) buildCSP(isAdmin bool) string {
-	scriptSrc := "'self'"
 	imgSrc := "'self' https: data: blob:"
 	mediaSrc := "'self' blob:"
 	frameSrc := "https://www.youtube-nocookie.com"
-	connectSrc := "'self'"
 
 	if app.mediaPublicURL != "" {
 		if u, err := url.Parse(app.mediaPublicURL); err == nil && u.Scheme != "" && u.Host != "" {
@@ -24,23 +22,13 @@ func (app *application) buildCSP(isAdmin bool) string {
 		}
 	}
 
-	if !isAdmin {
-		if app.plausibleDomain != "" {
-			if u, err := url.Parse(app.plausibleSrc); err == nil && u.Scheme != "" && u.Host != "" {
-				origin := u.Scheme + "://" + u.Host
-				scriptSrc += " " + origin
-				connectSrc += " " + origin
-			}
-		}
-	}
-
 	csp := "default-src 'self'; " +
-		"script-src " + scriptSrc + "; " +
+		"script-src 'self'; " +
 		"style-src 'self'; " +
 		"img-src " + imgSrc + "; " +
 		"media-src " + mediaSrc + "; " +
 		"frame-src " + frameSrc + "; " +
-		"connect-src " + connectSrc + "; " +
+		"connect-src 'self'; " +
 		"font-src 'self'; " +
 		"object-src 'none'; " +
 		"base-uri 'none'; " +

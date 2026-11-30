@@ -61,9 +61,6 @@ type application struct {
 	mediaPublicURL    string
 	secureCookies     bool
 	trustProxy        bool
-
-	plausibleDomain string
-	plausibleSrc    string
 }
 
 func main() {
@@ -182,8 +179,6 @@ func main() {
 		mediaPublicURL:    strings.TrimRight(os.Getenv("MEDIA_PUBLIC_URL"), "/"),
 		secureCookies:     secure,
 		trustProxy:        envBool("TRUST_PROXY"),
-		plausibleDomain:   strings.TrimSpace(os.Getenv("PLAUSIBLE_DOMAIN")),
-		plausibleSrc:      envOrDefault("PLAUSIBLE_SRC", "https://plausible.io/js/script.js"),
 	}
 	app.renders = newRenderCache(app.renderPostHTML)
 	app.initSpotify()
