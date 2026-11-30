@@ -1,0 +1,7 @@
+{{define "title"}}{{.LibraryItem.Title}} · The shelf · {{.SiteName}}{{end}}
+{{define "bodyclass"}}is-shelf-item{{end}}
+{{define "main"}}
+<a class="quiet-link back-to-shelf" href="/shelf"><span aria-hidden="true">←</span> The shelf</a>
+<header class="shelf-item-heading">{{template "itemCover" .LibraryItem}}<div><p class="eyebrow">{{.LibraryItem.KindLabel}} · {{.LibraryItem.StatusLabel}}</p><h1 dir="auto">{{.LibraryItem.Title}}</h1>{{if .LibraryItem.Creator}}<p class="item-creator" dir="auto">{{.LibraryItem.Creator}}</p>{{end}}<div class="item-progress-line"><span>{{.LibraryItem.ProgressLabel}}</span>{{if .LibraryItem.Rating.Valid}}<span class="item-rating">{{printf "%.1f" .LibraryItem.Rating.Float64}} / 5</span>{{end}}</div>{{if and (gt .LibraryItem.Total 0) (ne .LibraryItem.Kind "film")}}<progress class="book-progress" value="{{.LibraryItem.Progress}}" max="{{.LibraryItem.Total}}" aria-label="{{.LibraryItem.ProgressLabel}}"></progress>{{end}}</div></header>
+<section class="shelf-history" aria-labelledby="history-title"><div class="section-heading"><h2 id="history-title">Notes along the way</h2><span class="section-aside">Most recent first</span></div>{{template "timeline" .}}</section>{{template "pagination" .}}
+{{end}}

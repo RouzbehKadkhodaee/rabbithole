@@ -228,3 +228,9 @@ func TestPersianListFontsSurviveSanitizing(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestExcerptUsesFirstPersianParagraph(t *testing.T) {
+	if got := ExcerptOfHTML(`<h2>عنوان</h2><p dir="rtl">پاراگراف نخست</p><p>Second paragraph.</p>`, 180); got != "پاراگراف نخست" {
+		t.Fatalf("excerpt=%q", got)
+	}
+}

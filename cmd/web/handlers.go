@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	"lets.go/internal/markdown"
 	"lets.go/internal/models"
 	"lets.go/internal/storage"
-	"lets.go/ui"
 )
 
 const postsPerPage = 10
@@ -23,11 +23,35 @@ func (app *application) decorate(posts []models.Post) {
 	for i := range posts {
 		r := app.renders.get(posts[i])
 		posts[i].Excerpt = r.Excerpt
+		if posts[i].Intro != "" {
+			posts[i].Excerpt = posts[i].Intro
+		}
 		posts[i].ReadingTime = r.Minutes
 	}
 }
 
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
+	// Keep old paginated home links useful after moving the archive.
+	if r.URL.Query().Has("page") {
+		http.Redirect(w, r, "/posts?"+r.URL.RawQuery, http.StatusMovedPermanently)
+		return
+	}
+	posts, _, err := app.posts.Latest(1, 3)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	app.decorate(posts)
+	data := app.newTemplateData(r)
+	data.Posts = posts
+	if err := app.nowData(&data); err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	app.render(w, r, http.StatusOK, "home.tmpl", data)
+}
+
+func (app *application) postsIndex(w http.ResponseWriter, r *http.Request) {
 	page := pageFromQuery(r)
 
 	posts, total, err := app.posts.Latest(page, postsPerPage)
@@ -43,7 +67,7 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 	data.CurrentPage = page
 	data.TotalPages = totalPages(total, postsPerPage)
 
-	app.render(w, r, http.StatusOK, "home.tmpl", data)
+	app.render(w, r, http.StatusOK, "posts.tmpl", data)
 }
 
 func (app *application) postView(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +98,11 @@ func (app *application) postView(w http.ResponseWriter, r *http.Request) {
 	data.Post = post
 	data.Post.ReadingTime = rendered.Minutes
 	data.Content = rendered.HTML
+	data.Headings = rendered.Headings
 	data.Description = rendered.Excerpt
+	if post.Intro != "" {
+		data.Description = post.Intro
+	}
 	data.PrevPost = prev
 	data.NextPost = next
 	data.RelatedPosts = related
@@ -198,14 +226,11 @@ func (app *application) avatar(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) favicon(w http.ResponseWriter, r *http.Request) {
-	data, err := ui.Files.ReadFile("static/img/favicon.ico")
-	if err != nil {
-		http.NotFound(w, r)
+	if app.siteIcon == "" {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	w.Header().Set("Content-Type", "image/x-icon")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Write(data)
+	http.Redirect(w, r, app.siteIcon, http.StatusTemporaryRedirect)
 }
 
 func (app *application) robotsTxt(w http.ResponseWriter, r *http.Request) {
@@ -277,12 +302,16 @@ func (app *application) rssFeed(w http.ResponseWriter, r *http.Request) {
 		if pub.Valid {
 			pubStr = pub.Time.UTC().Format(time.RFC1123Z)
 		}
+		description := string(rendered.HTML)
+		if p.Intro != "" {
+			description = "<p>" + html.EscapeString(p.Intro) + "</p>" + description
+		}
 		items = append(items, rssItem{
 			Title:       p.Title,
 			Link:        link,
 			GUID:        link,
 			PubDate:     pubStr,
-			Description: string(rendered.HTML),
+			Description: description,
 		})
 	}
 
@@ -337,6 +366,10 @@ func (app *application) sitemapXML(w http.ResponseWriter, r *http.Request) {
 	base := app.baseURL(r)
 	urls := []sitemapURL{
 		{Loc: base + "/"},
+		{Loc: base + "/posts"},
+		{Loc: base + "/about"},
+		{Loc: base + "/now"},
+		{Loc: base + "/shelf"},
 		{Loc: base + "/tags"},
 	}
 	for _, p := range posts {

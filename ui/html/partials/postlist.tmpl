@@ -5,7 +5,7 @@
 				<article class="post-card">
 					<h2 dir="auto"><a href="/post/{{.Slug}}">{{.Title}}</a></h2>
 					<div class="meta">
-						<time>{{humanDate .PublishedAt}}</time>
+						<time datetime="{{.EffectivePublishedAt.Time.Format "2006-01-02"}}">{{humanDate .EffectivePublishedAt}}</time>
 						<span>{{.ReadingTime}} min read</span>
 						{{range .Tags}}<a class="tag" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}
 					</div>

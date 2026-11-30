@@ -82,7 +82,7 @@ func (app *application) commonHeaders(next http.Handler) http.Handler {
 func (app *application) logRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		app.logger.Info("received request",
-			"ip", app.clientIP(r), "proto", r.Proto, "method", r.Method, "uri", r.URL.RequestURI())
+			"ip", app.clientIP(r), "proto", r.Proto, "method", r.Method, "uri", safeRequestURI(r))
 
 		next.ServeHTTP(w, r)
 	})
@@ -177,7 +177,7 @@ func (app *application) csrfProtect(next http.Handler) http.Handler {
 		}
 
 		if token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(posted)) != 1 {
-			app.logger.Warn("csrf token mismatch", "method", r.Method, "uri", r.URL.RequestURI())
+			app.logger.Warn("csrf token mismatch", "method", r.Method, "uri", safeRequestURI(r))
 			app.clientError(w, r, http.StatusBadRequest)
 			return
 		}
@@ -204,4 +204,12 @@ func (app *application) csrfToken(r *http.Request) string {
 func passwordsMatch(a, b string) bool {
 	ha, hb := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
 	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
+}
+
+// OAuth authorization codes must not appear in request/error logs.
+func safeRequestURI(r *http.Request) string {
+	if r.URL.Path == "/admin/spotify/callback" {
+		return r.URL.Path
+	}
+	return r.URL.RequestURI()
 }

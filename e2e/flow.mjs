@@ -72,7 +72,7 @@ await step('Publish redirects and public page renders', async () => {
   assert(html.includes('Hello from the flow test'), 'content missing');
   assert(/min read/i.test(html), 'reading time missing');
   const scripts = await pub.locator('script').evaluateAll(ls => ls.map(s => ({ src: s.getAttribute('src'), inline: s.textContent.trim() })));
-  assert(scripts.every(s => !s.inline && /^\/static\/js\/theme\.js\?v=/.test(s.src || '')), 'unexpected script on public page: ' + JSON.stringify(scripts));
+  assert(scripts.every(s => !s.inline && /^\/static\/js\/(?:theme|site|reading)\.js\?v=/.test(s.src || '')), 'unexpected script on public page: ' + JSON.stringify(scripts));
   await pub.screenshot({ path: '/tmp/flow-public.png', fullPage: true });
   await pub.close();
 });

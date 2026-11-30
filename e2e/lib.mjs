@@ -22,7 +22,7 @@ export async function launch(opts = {}) {
 export async function login(page) {
   await page.goto(BASE + '/admin/login');
   await page.fill('#password', PASSWORD);
-  await Promise.all([page.waitForURL(/\/admin\/$/), page.click('button[type=submit]')]);
+  await Promise.all([page.waitForURL(/\/admin\/$/), page.click('form[action="/admin/login"] button[type=submit]')]);
 }
 
 let passed = 0, failed = 0, tracked = null, seenCsp = 0;

@@ -57,6 +57,7 @@ func newTestApp(t *testing.T) (*application, *sql.DB) {
 		logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
 		posts:             &models.PostModel{DB: db},
 		admin:             &models.AdminModel{DB: db},
+		library:           &models.LibraryModel{DB: db},
 		templateCache:     tc,
 		formDecoder:       schema.NewDecoder(),
 		sessionManager:    sm,
@@ -104,7 +105,7 @@ func TestPublicEndpointsAndFeeds(t *testing.T) {
 	app, _ := newTestApp(t)
 	h := app.routes()
 
-	id, err := app.posts.Insert("RSS Test Post", "<p>Body for RSS and sitemap.</p>", models.StatusPublished, "go")
+	id, err := app.posts.Insert("RSS Test Post", "<p>Body for RSS and sitemap.</p>", models.StatusPublished, "go", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,12 +116,13 @@ func TestPublicEndpointsAndFeeds(t *testing.T) {
 		status int
 		substr string
 	}{
-		{"/", http.StatusOK, "RSS Test Post"},
+		{"/", http.StatusOK, "welcome-title"},
+		{"/posts", http.StatusOK, "RSS Test Post"},
 		{"/robots.txt", http.StatusOK, "Disallow: /admin"},
 		{"/feed.xml", http.StatusOK, "<rss version=\"2.0\""},
 		{"/sitemap.xml", http.StatusOK, "/post/rss-test-post"},
 		{"/search?q=RSS", http.StatusOK, "RSS Test Post"},
-		{"/favicon.ico", http.StatusOK, ""},
+		{"/favicon.ico", http.StatusNoContent, ""},
 		{"/no-such-page-xyz", http.StatusNotFound, "Page not found"},
 	} {
 		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
@@ -174,5 +176,14 @@ func TestAvatarConditionalRequests(t *testing.T) {
 	app.avatar(rr, req)
 	if rr.Code != http.StatusNotModified || rr.Body.Len() != 0 {
 		t.Fatalf("unchanged avatar sent again: status=%d bytes=%d", rr.Code, rr.Body.Len())
+	}
+}
+
+func TestLegacyHomePaginationRedirect(t *testing.T) {
+	app := &application{}
+	w := httptest.NewRecorder()
+	app.home(w, httptest.NewRequest(http.MethodGet, "/?page=2", nil))
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/posts?page=2" {
+		t.Fatalf("status=%d location=%s", w.Code, w.Header().Get("Location"))
 	}
 }

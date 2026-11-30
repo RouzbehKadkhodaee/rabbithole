@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"html"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -19,6 +22,7 @@ func TestEmbeddedTemplates(t *testing.T) {
 		want string
 	}{
 		{"home.tmpl", nil, "Test Blog"},
+		{"posts.tmpl", nil, "The archive"},
 		{"login.tmpl", adminLoginForm{}, "password"},
 		{"post_form.tmpl", postForm{}, "editor"},
 		{"security.tmpl", securityPasswordForm{}, "password"},
@@ -38,5 +42,26 @@ func TestEmbeddedTemplates(t *testing.T) {
 				t.Fatal("page definitions leaked into home template")
 			}
 		})
+	}
+}
+
+func TestSearchPaginationPreservesQuery(t *testing.T) {
+	cache, err := newTemplateCache()
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := "Go & فارسی"
+	var out bytes.Buffer
+	err = cache["search.tmpl"].ExecuteTemplate(&out, "base", templateData{Query: query, CurrentPage: 1, TotalPages: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	matches := regexp.MustCompile(`href="(\?q=[^"]+)"`).FindStringSubmatch(out.String())
+	if len(matches) != 2 {
+		t.Fatalf("missing query pagination: %s", out.String())
+	}
+	link, err := url.Parse(html.UnescapeString(matches[1]))
+	if err != nil || link.Query().Get("q") != query || link.Query().Get("page") != "2" {
+		t.Fatalf("pagination=%v err=%v", link, err)
 	}
 }

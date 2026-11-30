@@ -15,6 +15,7 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /media/{name}", app.mediaServe)
 	mux.HandleFunc("GET /favicon.ico", app.favicon)
 	mux.HandleFunc("GET /robots.txt", app.robotsTxt)
+	mux.HandleFunc("GET /api/listening", app.listeningAPI)
 
 	// Public pages. These read the session only to notice a logged-in
 	// admin; anonymous visitors never get a cookie.
@@ -29,6 +30,11 @@ func (app *application) routes() http.Handler {
 	admin := dynamic.Append(noStore, app.requireAdmin, app.csrfProtect)
 
 	mux.Handle("GET /{$}", dynamic.ThenFunc(app.home))
+	mux.Handle("GET /posts", dynamic.ThenFunc(app.postsIndex))
+	mux.Handle("GET /about", dynamic.ThenFunc(app.about))
+	mux.Handle("GET /now", dynamic.ThenFunc(app.now))
+	mux.Handle("GET /shelf", dynamic.ThenFunc(app.shelf))
+	mux.Handle("GET /shelf/{id}", dynamic.ThenFunc(app.shelfItem))
 	mux.Handle("GET /post/{slug}", dynamic.ThenFunc(app.postView))
 	mux.Handle("GET /tags", dynamic.ThenFunc(app.tagsIndex))
 	mux.Handle("GET /tag/{slug}", dynamic.ThenFunc(app.tagView))
@@ -52,6 +58,17 @@ func (app *application) routes() http.Handler {
 	mux.Handle("POST /admin/posts/{id}/status", admin.ThenFunc(app.postSetStatus))
 	mux.Handle("POST /admin/posts/{id}/delete", admin.ThenFunc(app.postDelete))
 
+	mux.Handle("GET /admin/now", admin.ThenFunc(app.adminNow))
+	mux.Handle("POST /admin/now/update", admin.ThenFunc(app.adminProgressUpdate))
+	mux.Handle("GET /admin/shelf/new", admin.ThenFunc(app.libraryNew))
+	mux.Handle("POST /admin/shelf/new", admin.ThenFunc(app.librarySave))
+	mux.Handle("GET /admin/shelf/{id}/history", admin.ThenFunc(app.libraryHistory))
+	mux.Handle("GET /admin/shelf/{id}/edit", admin.ThenFunc(app.libraryEdit))
+	mux.Handle("POST /admin/shelf/{id}/edit", admin.ThenFunc(app.librarySave))
+	mux.Handle("POST /admin/shelf/{id}/delete", admin.ThenFunc(app.libraryDelete))
+	mux.Handle("POST /admin/spotify/connect", admin.ThenFunc(app.spotifyConnect))
+	mux.Handle("GET /admin/spotify/callback", admin.ThenFunc(app.spotifyCallback))
+	mux.Handle("POST /admin/spotify/visibility", admin.ThenFunc(app.spotifyVisibility))
 	mux.Handle("GET /admin/media", admin.ThenFunc(app.adminMedia))
 	mux.Handle("POST /admin/media/delete", admin.ThenFunc(app.adminMediaDelete))
 	mux.Handle("POST /admin/media/cleanup", admin.ThenFunc(app.adminMediaCleanup))

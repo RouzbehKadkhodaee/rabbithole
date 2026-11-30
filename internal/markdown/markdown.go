@@ -42,7 +42,7 @@ var (
 	emptyCaption = regexp.MustCompile(`<figcaption>\s*</figcaption>`)
 
 	htmlTags       = regexp.MustCompile(`<[^>]*>`)
-	firstParagraph = regexp.MustCompile(`(?s)<p>(.*?)</p>`)
+	firstParagraph = regexp.MustCompile(`(?s)<p(?:\s[^>]*)?>(.*?)</p>`)
 )
 
 var policy = newPolicy()

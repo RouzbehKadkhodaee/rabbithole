@@ -28,10 +28,12 @@ await step('gutter "+" stays visible when hovered and opens add menu', async () 
 });
 
 await step('blank paragraph between figure and hr can be deleted and stays deleted', async () => {
+  await page.route('**/media/test.jpg', route => route.fulfill({ contentType: 'image/png', path: '/tmp/genimg/gradient.png' }));
   await page.evaluate(() => {
     window.Ed.load('<p>Intro</p><figure class="media a-center"><img src="/media/test.jpg" width="400" height="300"></figure><p><br></p><hr><p>End</p>');
     window.Ed.initHistory();
   });
+  await page.waitForFunction(() => document.querySelector('#editor figure img')?.complete);
   await page.click('#editor > p:nth-of-type(2)');
   await page.keyboard.press('Backspace');
   const h = await ser(page);

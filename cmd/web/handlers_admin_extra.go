@@ -65,7 +65,7 @@ func (app *application) listLibraryAssets(ctx context.Context) ([]mediaLibraryIt
 		grouped[base] = append(grouped[base], o.Key)
 	}
 
-	bodies, err := app.posts.AllBodies()
+	bodies, err := app.allMediaBodies()
 	if err != nil {
 		return nil, 0, nil, err
 	}

@@ -38,7 +38,8 @@ cp .env.example .env     # then edit it
 go run ./cmd/web
 ```
 
-- Site:  http://localhost:4000
+- Welcome: http://localhost:4000
+- Posts: http://localhost:4000/posts
 - Admin: http://localhost:4000/admin
 
 If neither `ADMIN_PASSWORD_HASH` nor `ADMIN_PASSWORD` is set (and no password
@@ -106,11 +107,17 @@ Schema lives in `schema/` and is applied manually as a privileged MySQL user:
 mysql -u root snippetbox < schema/001_sessions.sql
 mysql -u root snippetbox < schema/002_posts_tags.sql
 mysql -u root snippetbox < schema/003_publish_security_search.sql
+mysql -u root snippetbox < schema/004_post_introduction.sql
+mysql -u root snippetbox < schema/005_commonplace.sql
 ```
+
+Existing installations must apply `004_post_introduction.sql` once before
+starting this version. It adds an optional introduction with an empty default
+for existing posts, and rebuilds the full-text index to include introductions.
 
 Tables: `posts` (draft / published / archived, plus `publish_at` scheduling and
 `FULLTEXT` search index), `tags`, `post_tags`, `sessions`, `login_events`,
-and `settings`.
+`settings`, `library_items`, and `library_updates`.
 
 ## Cloudflare R2 Media Storage
 
@@ -167,6 +174,36 @@ Example daily cron job at 03:15 UTC:
 15 3 * * * /path/to/repo/scripts/backup.sh >> /var/log/blog-backup.log 2>&1
 ```
 
+## Welcome page and reading experience
+
+`/` is the welcome page with a short introduction, an about section, and the
+latest three posts. The full archive lives at `/posts`; existing `/post/<slug>`
+links are unchanged, and old `/?page=...` links redirect to the archive.
+
+To personalize the site, edit these embedded templates and rebuild:
+
+- `ui/html/pages/home.tmpl`: welcome introduction and layout.
+- `ui/html/partials/author.tmpl`: your name and bio, shared by the welcome page
+  and the author note after each article.
+- `ui/html/pages/about.tmpl`: full personal introduction.
+
+Posts support an optional, author-written introduction of up to 400 characters
+in the editor. It appears beneath the title and supplies list excerpts and the
+page description; it is separate from the article body and included in drafts,
+autosave, local backups, and preview.
+
+Articles have bilingual typography, quieter metadata, topic tags at the end,
+and a table of contents when the body has at least three headings. Heading
+anchors and contents are rendered by Go; they work without JavaScript. On wide
+screens the contents stay in a sticky sidebar; smaller screens use a collapsible
+outline. Heading IDs support Persian text and duplicate section names.
+
+An article-only script adds reading progress, current-section highlighting,
+heading links, code-copy controls with language labels, and keyboard-accessible
+image enlargement. Images retain their saved width/height attributes. No new
+frontend framework or external script is required. Search is available from the
+magnifier in the header, including with JavaScript disabled.
+
 ## The editor
 
 Open **New post**. It is a single column that looks like the published page.
@@ -183,6 +220,9 @@ Open **New post**. It is a single column that looks like the published page.
 - **Find & replace**: press `Ctrl/Cmd+F` (or the search button).
 - **Tag limits**: the editor shows a live count, with up to 12 tags per post and
   40 characters per tag; excess input is reported rather than silently dropped.
+- **Introduction**: an optional opening sentence beneath the published title.
+- **Font selection**: the font menu highlights the current font and identifies
+  selections containing mixed fonts.
 - **Save state**: Save fades and is disabled when the editor matches the last
   successful save, including after reverting an edit.
 - **Upload feedback**: a reduced-motion-aware spinner stays visible during
@@ -212,7 +252,7 @@ Run unit/integration tests and E2E suites:
 ```sh
 go vet ./...
 go test ./...
-cd e2e && npm install && node smoke.mjs && node editor.mjs && node media.mjs && node flow.mjs && node resp.mjs && node features.mjs && node improvements.mjs
+cd e2e && npm install && node smoke.mjs && node editor.mjs && node media.mjs && node flow.mjs && node resp.mjs && node features.mjs && node improvements.mjs && node reading.mjs
 ```
 
 Check dependencies monthly for known vulnerabilities:
@@ -221,3 +261,67 @@ Check dependencies monthly for known vulnerabilities:
 go install golang.org/x/vuln/cmd/govulncheck@latest
 GOTOOLCHAIN=go1.26.11 govulncheck ./...
 ```
+
+## About, Now, and Shelf
+
+`/about` follows the personal introduction in your draft. `/now` shows current
+books, projects, podcasts, and films finished in the past seven days. `/shelf`
+keeps the full public archive, with a dated progress and notes timeline per item.
+Use **Now & shelf** in the admin dashboard to add items and quickly record a
+chapter, page, percentage, rating, or thought. Earlier notes remain in history.
+Items and individual notes can be private; spoiler notes require opening a
+labelled disclosure. Cover images can use HTTPS URLs or existing `/media/` files;
+saved covers protect shared uploads from media cleanup.
+
+Apply `schema/005_commonplace.sql` once before starting this version (and `004`
+if your installation has not applied it yet). The new tables are additive.
+
+Optional profile configuration in `.env`:
+
+```dotenv
+CONTACT_EMAIL=hello@your-domain.example
+CONTACT_GITHUB=https://github.com/your-username
+SITE_TIMEZONE=Asia/Tehran
+# Leave empty until you have designed your own icon:
+SITE_ICON=
+```
+
+Email/GitHub contact links are hidden when unset. This is a `mailto:` contact
+link, so the blog needs no SMTP credentials. Configure email delivery separately:
+Cloudflare Email Routing handles incoming forwarding. Gmail is ending third-party
+“Send mail as” support in January 2027, according to
+[Google's notice](https://support.google.com/mail/answer/22370?hl=en); use a domain
+mailbox or another sending provider for a lasting setup. `SITE_ICON` can later
+point to an embedded `/static/` asset or HTTPS URL; rebuild after adding assets.
+
+### Optional Spotify listening card
+
+1. Create a Spotify developer app with your Premium account. Register the exact
+   redirect URI `https://your-domain.example/admin/spotify/callback`.
+2. Add `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and
+   `SPOTIFY_REDIRECT_URI` to `.env`, then restart the server.
+3. Open **Admin → Now & shelf → Connect Spotify** and authorize your account.
+   The refresh token is stored server-side in `settings`, including token
+   rotations; no manual token copying is needed. `SPOTIFY_REFRESH_TOKEN` is an
+   optional initial seed, not normally required. Saved tokens take precedence.
+4. Use the listening visibility control to hide/show the public card.
+
+Spotify requires HTTPS redirect URIs, except literal loopback addresses such as
+`http://127.0.0.1:4000/admin/spotify/callback` for local development (`localhost`
+is not supported). Match the origin you use to sign into the admin so the OAuth
+session cookie remains available. Keep the three read scopes requested by the
+app: current playback, recently played, and top items.
+
+A background worker polls at most once a minute, with request timeouts and
+rate-limit backoff; public requests read a memory snapshot. The Now page refreshes
+that snapshot only while visible. The card shows current/recent playback and
+Spotify's native short-term favorites (approximately four weeks), rather than
+claiming daily or weekly rankings. No playback history is stored in the blog.
+Disconnected, private, and empty cards stay hidden. Stale playback loses its
+“playing” status and is eventually removed. Reconnect if Spotify expires or
+revokes the refresh token; current developer refresh tokens have a six-month
+lifetime. Remove any optional environment seed if it is no longer valid.
+
+The Spotify logo in `ui/static/img/spotify-logo.svg` comes from the
+[official Spotify design assets](https://developer.spotify.com/documentation/design).
+It is used only to attribute and link the listening card to Spotify.

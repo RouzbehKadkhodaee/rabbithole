@@ -8,26 +8,36 @@ import (
 	"strings"
 	"time"
 
+	"lets.go/internal/markdown"
 	"lets.go/internal/models"
+	"lets.go/internal/spotify"
 	"lets.go/ui"
 )
 
 // templateData is the holding structure for any dynamic data that we
 // pass to our HTML templates.
 type templateData struct {
-	CurrentYear     int
-	SiteName        string
-	SiteURL         string
-	SiteDescription string
-	CanonicalURL    string
-	OGImage         string
-	Path            string
-	Flash           string
-	CSRF            string
-	IsAdmin         bool
-	HasAvatar       bool
-	AssetVersion    string
-	Description     string
+	CurrentYear                                                       int
+	SiteName                                                          string
+	SiteURL                                                           string
+	SiteDescription                                                   string
+	CanonicalURL                                                      string
+	OGImage                                                           string
+	Path                                                              string
+	Flash                                                             string
+	CSRF                                                              string
+	IsAdmin                                                           bool
+	HasAvatar                                                         bool
+	AssetVersion                                                      string
+	Description                                                       string
+	ContactEmail, GitHubURL, SiteIcon, SiteTimeZone                   string
+	LibraryItems, ReadingItems, FilmItems, ProjectItems, PodcastItems []models.LibraryItem
+	LibraryItem                                                       models.LibraryItem
+	LibraryUpdates                                                    []models.LibraryUpdate
+	KindFilter                                                        string
+	NowUpdated                                                        time.Time
+	Spotify                                                           spotify.View
+	SpotifyConfigured, SpotifyConnected, SpotifySharing               bool
 
 	PlausibleDomain string
 	PlausibleSrc    string
@@ -38,6 +48,7 @@ type templateData struct {
 	PrevPost     *models.Post
 	NextPost     *models.Post
 	RelatedPosts []models.Post
+	Headings     []markdown.Heading
 	Content      template.HTML // rendered body of the viewed post
 	Preview      template.HTML // initial content of the editor
 	Tag          models.Tag

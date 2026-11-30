@@ -1,0 +1,15 @@
+{{/* Edit these two definitions to personalize both the welcome page and post footers. */}}
+{{define "authorName"}}Rouzbeh{{end}}
+{{define "authorBio"}}Doctor by training, curious by default. Following threads through code, science, books, cinema, and everything in between.{{end}}
+
+{{define "authorNote"}}
+<aside class="author-note" aria-label="About the author">
+	{{if .HasAvatar}}<img class="avatar author-avatar" src="/avatar" alt="" width="56" height="56" loading="lazy" decoding="async">{{end}}
+	<div>
+		<p class="eyebrow">Written by</p>
+		<h2 dir="auto">{{template "authorName" .}}</h2>
+		<p dir="auto">{{template "authorBio" .}}</p>
+		<a class="quiet-link" href="/about">More about me <span aria-hidden="true">↗</span></a>
+	</div>
+</aside>
+{{end}}

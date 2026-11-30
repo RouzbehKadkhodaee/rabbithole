@@ -1,0 +1,6 @@
+{{define "contactLinks"}}
+<div class="contact-links">
+	{{if .ContactEmail}}<a class="contact-link" href="mailto:{{.ContactEmail}}">{{template "mailIcon" .}}<span><strong>Email</strong><small>{{.ContactEmail}}</small></span><span class="contact-arrow" aria-hidden="true">↗</span></a>{{end}}
+	{{if .GitHubURL}}<a class="contact-link" href="{{.GitHubURL}}" rel="me noopener noreferrer">{{template "githubIcon" .}}<span><strong>GitHub</strong><small>Code, experiments &amp; things in progress</small></span><span class="contact-arrow" aria-hidden="true">↗</span></a>{{end}}
+</div>
+{{end}}

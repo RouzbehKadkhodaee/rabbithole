@@ -35,6 +35,7 @@ type TagCount struct {
 type Post struct {
 	ID          int
 	Title       string
+	Intro       string
 	Slug        string
 	Body        string
 	Status      string
@@ -78,7 +79,10 @@ type dbtx interface {
 
 // Insert creates a new post (in a transaction so that the post and its
 // tags are written atomically) and returns its id.
-func (m *PostModel) Insert(title, body, status, rawTags string) (int, error) {
+func (m *PostModel) Insert(title, body, status, rawTags, intro string) (int, error) {
+	if utf8.RuneCountInString(intro) > 400 {
+		return 0, fmt.Errorf("introduction must be at most 400 characters")
+	}
 	if err := ValidateTags(rawTags); err != nil {
 		return 0, err
 	}
@@ -96,10 +100,10 @@ func (m *PostModel) Insert(title, body, status, rawTags string) (int, error) {
 	status = normalizeStatus(status)
 
 	result, err := tx.Exec(`
-		INSERT INTO posts (title, slug, body, status, created, updated, published_at)
-		VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(),
+		INSERT INTO posts (title, intro, slug, body, status, created, updated, published_at)
+		VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(),
 			IF(? = 'published', UTC_TIMESTAMP(), NULL))`,
-		title, slug, body, status, status)
+		title, intro, slug, body, status, status)
 	if err != nil {
 		return 0, err
 	}
@@ -125,7 +129,10 @@ func (m *PostModel) Insert(title, body, status, rawTags string) (int, error) {
 // While a post has never been published its slug follows the title (so
 // a draft started as "Untitled" does not keep that URL forever). Once
 // it has been published the slug is frozen so links never break.
-func (m *PostModel) Update(id int, title, body, rawTags string) error {
+func (m *PostModel) Update(id int, title, body, rawTags, intro string) error {
+	if utf8.RuneCountInString(intro) > 400 {
+		return fmt.Errorf("introduction must be at most 400 characters")
+	}
 	if err := ValidateTags(rawTags); err != nil {
 		return err
 	}
@@ -145,16 +152,16 @@ func (m *PostModel) Update(id int, title, body, rawTags string) error {
 	}
 
 	if publishedAt.Valid {
-		_, err = tx.Exec(`UPDATE posts SET title = ?, body = ?, updated = UTC_TIMESTAMP() WHERE id = ?`,
-			title, body, id)
+		_, err = tx.Exec(`UPDATE posts SET title = ?, intro = ?, body = ?, updated = UTC_TIMESTAMP() WHERE id = ?`,
+			title, intro, body, id)
 	} else {
 		var slug string
 		slug, err = uniqueSlug(tx, "posts", slugify(title), id)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE posts SET title = ?, slug = ?, body = ?, updated = UTC_TIMESTAMP() WHERE id = ?`,
-			title, slug, body, id)
+		_, err = tx.Exec(`UPDATE posts SET title = ?, intro = ?, slug = ?, body = ?, updated = UTC_TIMESTAMP() WHERE id = ?`,
+			title, intro, slug, body, id)
 	}
 	if err != nil {
 		return err
@@ -209,9 +216,9 @@ func (m *PostModel) Delete(id int) error {
 func (m *PostModel) Get(id int) (Post, error) {
 	var p Post
 	err := m.DB.QueryRow(`
-		SELECT id, title, slug, body, status, created, updated, published_at, publish_at
+		SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
 		FROM posts WHERE id = ?`, id).
-		Scan(&p.ID, &p.Title, &p.Slug, &p.Body, &p.Status, &p.Created, &p.Updated, &p.PublishedAt, &p.PublishAt)
+		Scan(&p.ID, &p.Title, &p.Intro, &p.Slug, &p.Body, &p.Status, &p.Created, &p.Updated, &p.PublishedAt, &p.PublishAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Post{}, ErrNoRecord
 	}
@@ -227,9 +234,9 @@ func (m *PostModel) Get(id int) (Post, error) {
 func (m *PostModel) GetBySlug(slug string) (Post, error) {
 	var p Post
 	err := m.DB.QueryRow(`
-		SELECT id, title, slug, body, status, created, updated, published_at, publish_at
+		SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
 		FROM posts WHERE slug = ? AND `+publicWhere, slug).
-		Scan(&p.ID, &p.Title, &p.Slug, &p.Body, &p.Status, &p.Created, &p.Updated, &p.PublishedAt, &p.PublishAt)
+		Scan(&p.ID, &p.Title, &p.Intro, &p.Slug, &p.Body, &p.Status, &p.Created, &p.Updated, &p.PublishedAt, &p.PublishAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Post{}, ErrNoRecord
 	}
@@ -250,7 +257,7 @@ func (m *PostModel) Latest(page, perPage int) ([]Post, int, error) {
 	}
 
 	posts, err := m.queryPosts(`
-		SELECT id, title, slug, body, status, created, updated, published_at, publish_at
+		SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
 		FROM posts
 		WHERE `+publicWhere+`
 		ORDER BY COALESCE(publish_at, published_at) DESC, id DESC
@@ -283,7 +290,7 @@ func (m *PostModel) ListAll(status string, page, perPage int) ([]Post, int, erro
 	}
 
 	posts, err := m.queryPosts(`
-		SELECT id, title, slug, body, status, created, updated, published_at, publish_at
+		SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
 		FROM posts`+where+`
 		ORDER BY updated DESC, id DESC
 		LIMIT ? OFFSET ?`, append(args, perPage, (page-1)*perPage)...)
@@ -319,7 +326,7 @@ func (m *PostModel) ListByTag(tagSlug string, page, perPage int) (Tag, []Post, i
 	}
 
 	posts, err := m.queryPosts(`
-		SELECT p.id, p.title, p.slug, p.body, p.status, p.created, p.updated, p.published_at, p.publish_at
+		SELECT p.id, p.title, p.intro, p.slug, p.body, p.status, p.created, p.updated, p.published_at, p.publish_at
 		FROM posts p JOIN post_tags pt ON pt.post_id = p.id
 		WHERE pt.tag_id = ? AND p.status = 'published' AND (p.publish_at IS NULL OR p.publish_at <= UTC_TIMESTAMP())
 		ORDER BY COALESCE(p.publish_at, p.published_at) DESC, p.id DESC
@@ -398,7 +405,7 @@ func (m *PostModel) Search(query string, page, perPage int) ([]Post, int, error)
 	var total int
 	useLike := utf8.RuneCountInString(q) < 3
 	if !useLike {
-		if err := m.DB.QueryRow(`SELECT COUNT(*) FROM posts WHERE `+publicWhere+` AND MATCH(title, body) AGAINST (? IN NATURAL LANGUAGE MODE)`, q).Scan(&total); err != nil {
+		if err := m.DB.QueryRow(`SELECT COUNT(*) FROM posts WHERE `+publicWhere+` AND MATCH(title, intro, body) AGAINST (? IN NATURAL LANGUAGE MODE)`, q).Scan(&total); err != nil {
 			useLike = true
 		} else if total == 0 {
 			useLike = true
@@ -409,22 +416,22 @@ func (m *PostModel) Search(query string, page, perPage int) ([]Post, int, error)
 	var err error
 	if !useLike {
 		posts, err = m.queryPosts(`
-			SELECT id, title, slug, body, status, created, updated, published_at, publish_at
+			SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
 			FROM posts
-			WHERE `+publicWhere+` AND MATCH(title, body) AGAINST (? IN NATURAL LANGUAGE MODE)
-			ORDER BY MATCH(title, body) AGAINST (? IN NATURAL LANGUAGE MODE) DESC, COALESCE(publish_at, published_at) DESC
+			WHERE `+publicWhere+` AND MATCH(title, intro, body) AGAINST (? IN NATURAL LANGUAGE MODE)
+			ORDER BY MATCH(title, intro, body) AGAINST (? IN NATURAL LANGUAGE MODE) DESC, COALESCE(publish_at, published_at) DESC
 			LIMIT ? OFFSET ?`, q, q, perPage, (page-1)*perPage)
 	} else {
 		like := "%" + escapeLike(q) + "%"
-		if err = m.DB.QueryRow(`SELECT COUNT(*) FROM posts WHERE `+publicWhere+` AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')`, like, like).Scan(&total); err != nil {
+		if err = m.DB.QueryRow(`SELECT COUNT(*) FROM posts WHERE `+publicWhere+` AND (title LIKE ? ESCAPE '\\' OR intro LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')`, like, like, like).Scan(&total); err != nil {
 			return nil, 0, err
 		}
 		posts, err = m.queryPosts(`
-			SELECT id, title, slug, body, status, created, updated, published_at, publish_at
+			SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
 			FROM posts
-			WHERE `+publicWhere+` AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
+			WHERE `+publicWhere+` AND (title LIKE ? ESCAPE '\\' OR intro LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
 			ORDER BY COALESCE(publish_at, published_at) DESC, id DESC
-			LIMIT ? OFFSET ?`, like, like, perPage, (page-1)*perPage)
+			LIMIT ? OFFSET ?`, like, like, like, perPage, (page-1)*perPage)
 	}
 	if err != nil {
 		return nil, 0, err
@@ -523,7 +530,7 @@ func (m *PostModel) AllPublishedForFeed(limit int) ([]Post, error) {
 		limit = 100
 	}
 	return m.queryPosts(`
-		SELECT id, title, slug, body, status, created, updated, published_at, publish_at
+		SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
 		FROM posts
 		WHERE `+publicWhere+`
 		ORDER BY COALESCE(publish_at, published_at) DESC, id DESC
@@ -594,7 +601,7 @@ func (m *PostModel) queryPosts(query string, args ...any) ([]Post, error) {
 	posts := []Post{}
 	for rows.Next() {
 		var p Post
-		if err := rows.Scan(&p.ID, &p.Title, &p.Slug, &p.Body, &p.Status, &p.Created, &p.Updated, &p.PublishedAt, &p.PublishAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Title, &p.Intro, &p.Slug, &p.Body, &p.Status, &p.Created, &p.Updated, &p.PublishedAt, &p.PublishAt); err != nil {
 			return nil, err
 		}
 		posts = append(posts, p)

@@ -8,16 +8,28 @@
 	<meta property="article:modified_time" content="{{.Post.Updated.UTC.Format "2006-01-02T15:04:05Z"}}">
 {{end}}
 
+{{define "bodyclass"}}is-reading{{end}}
+
 {{define "main"}}
-<article class="post">
-	<h1 dir="auto">{{.Post.Title}}</h1>
+<progress id="reading-progress" class="reading-progress" max="100" value="0" aria-label="Article reading progress" hidden></progress>
+<div class="reading-layout{{if lt (len .Headings) 3}} without-toc{{end}}">
+<article class="post" aria-labelledby="post-title">
+	<header class="post-header">
+	<a class="back-to-posts quiet-link" href="/posts"><span aria-hidden="true">←</span> All posts</a>
+	<h1 id="post-title" dir="auto">{{.Post.Title}}</h1>
+	{{if .Post.Intro}}<p class="post-introduction" dir="auto">{{.Post.Intro}}</p>{{end}}
 	<div class="meta">
 		{{$pub := .Post.EffectivePublishedAt}}
 		<time datetime="{{$pub.Time.Format "2006-01-02"}}">{{humanDate $pub}}</time>
 		<span>{{.Post.ReadingTime}} min read</span>
-		{{range .Post.Tags}}<a class="tag" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}
 	</div>
-	<div class="markdown">{{.Content}}</div>
+	</header>
+	{{if ge (len .Headings) 3}}<div class="mobile-contents">{{template "contents" .}}</div>{{end}}
+	<div class="markdown article-body" id="article-body">{{.Content}}</div>
+	<footer class="post-footer">
+		{{if .Post.Tags}}<nav class="post-tags" aria-label="Post topics">{{range .Post.Tags}}<a class="tag" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}</nav>{{end}}
+		{{template "authorNote" .}}
+	</footer>
 
 	{{if .IsAdmin}}
 		<div class="admin-actions">
@@ -57,4 +69,10 @@
 	{{end}}
 
 </article>
+{{if ge (len .Headings) 3}}<aside class="article-sidebar" aria-label="Article navigation">{{template "contents" .}}</aside>{{end}}
+</div>
+{{end}}
+
+{{define "scripts"}}
+<script src="/static/js/reading.js?v={{.AssetVersion}}" defer></script>
 {{end}}

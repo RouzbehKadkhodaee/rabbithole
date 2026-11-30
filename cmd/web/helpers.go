@@ -51,7 +51,11 @@ func (app *application) newTemplateData(r *http.Request) templateData {
 	hasAvatar := avatarErr == nil
 
 	data := templateData{
-		CurrentYear:     time.Now().Year(),
+		CurrentYear:     time.Now().In(app.timezone()).Year(),
+		ContactEmail:    app.contactEmail,
+		SiteTimeZone:    app.timezone().String(),
+		GitHubURL:       app.githubURL,
+		SiteIcon:        app.siteIcon,
 		MaxPostTags:     models.MaxPostTags,
 		SiteName:        app.siteName,
 		SiteURL:         app.siteURL,
@@ -84,7 +88,7 @@ func (app *application) newTemplateData(r *http.Request) templateData {
 }
 
 func (app *application) serverError(w http.ResponseWriter, r *http.Request, err error) {
-	app.logger.Error(err.Error(), "method", r.Method, "uri", r.URL.RequestURI())
+	app.logger.Error(err.Error(), "method", r.Method, "uri", safeRequestURI(r))
 
 	if wantsJSON(r) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server error"})
@@ -203,9 +207,10 @@ func byteSize(n int64) string {
 
 // renderedPost is everything derived from a post body for display.
 type renderedPost struct {
-	HTML    template.HTML
-	Excerpt string
-	Minutes int
+	HTML     template.HTML
+	Excerpt  string
+	Minutes  int
+	Headings []markdown.Heading
 }
 
 // renderCache keeps at most one rendered body per post. Content hashes detect
@@ -244,11 +249,12 @@ func (c *renderCache) get(p models.Post) renderedPost {
 		return entry.renderedPost
 	}
 
-	html := c.render(p.Body)
+	html, headings := markdown.WithHeadings(c.render(p.Body))
 	r := renderedPost{
-		HTML:    template.HTML(html),
-		Excerpt: markdown.ExcerptOfHTML(html, 180),
-		Minutes: markdown.ReadingMinutesOfHTML(html),
+		HTML:     template.HTML(html),
+		Excerpt:  markdown.ExcerptOfHTML(html, 180),
+		Minutes:  markdown.ReadingMinutesOfHTML(html),
+		Headings: headings,
 	}
 
 	c.mu.Lock()

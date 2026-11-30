@@ -44,12 +44,12 @@ func TestDraftMediaPublishAndSharedDeletion(t *testing.T) {
 		app.markMediaPresent(key)
 	}
 	body := `<figure class="media"><img src="/media/shared.jpg" width="1000" height="500"></figure>`
-	id1, err := app.posts.Insert("Draft one", body, models.StatusDraft, "")
+	id1, err := app.posts.Insert("Draft one", body, models.StatusDraft, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = app.posts.Delete(id1) })
-	id2, err := app.posts.Insert("Draft two", body, models.StatusDraft, "")
+	id2, err := app.posts.Insert("Draft two", body, models.StatusDraft, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestDraftMediaPublishAndSharedDeletion(t *testing.T) {
 	}
 
 	// A CDN reference in another saved post must also protect the files.
-	if err := app.posts.Update(id2, "Published", strings.ReplaceAll(body, "/media/", app.mediaPublicURL+"/"), ""); err != nil {
+	if err := app.posts.Update(id2, "Published", strings.ReplaceAll(body, "/media/", app.mediaPublicURL+"/"), "", ""); err != nil {
 		t.Fatal(err)
 	}
 	w = adminRequest(app, app.postDelete, id1, url.Values{})
@@ -128,7 +128,7 @@ func TestMediaCleanupProtectsSavedDraftsAndRecentUploads(t *testing.T) {
 			}
 		}
 	}
-	id, err := app.posts.Insert("Keep draft", `<img src="/media/saved.jpg">`, models.StatusDraft, "")
+	id, err := app.posts.Insert("Keep draft", `<img src="/media/saved.jpg">`, models.StatusDraft, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

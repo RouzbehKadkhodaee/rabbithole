@@ -1,0 +1,10 @@
+{{define "contents"}}
+<details class="table-of-contents" open>
+	<summary>On this page</summary>
+	<nav aria-label="Table of contents">
+		<ol>
+			{{range .Headings}}<li class="toc-level-{{.Level}}"><a href="#{{.ID}}" dir="auto">{{.Text}}</a></li>{{end}}
+		</ol>
+	</nav>
+</details>
+{{end}}

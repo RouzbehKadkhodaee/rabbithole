@@ -1,0 +1,13 @@
+{{define "listeningCard"}}
+{{if and .SpotifyConfigured .SpotifyConnected .SpotifySharing}}
+<section class="listening-card" id="listening-card" aria-labelledby="listening-title" data-timezone="{{.SiteTimeZone}}" {{if and (not .Spotify.Track.Name) (not .Spotify.Favorites)}}hidden{{end}}>
+	<div class="listening-heading"><p class="eyebrow" id="listening-title">A little soundtrack</p><a href="https://open.spotify.com/" aria-label="Spotify" rel="noopener noreferrer"><img class="spotify-logo" src="/static/img/spotify-logo.svg" alt="Spotify" width="84" height="23"></a></div>
+	<div class="listening-track" {{if not .Spotify.Track.Name}}hidden{{end}}>
+		<div class="listening-status"><span class="listening-dot{{if .Spotify.Playing}} is-playing{{end}}" aria-hidden="true"></span><span data-listening-status>{{if .Spotify.Playing}}Playing now{{else}}Recently played{{end}}</span></div>
+		<a class="track-link" href="{{.Spotify.Track.URL}}" rel="noopener noreferrer"><img class="track-art" src="{{.Spotify.Track.Artwork}}" alt="" width="72" height="72" {{if not .Spotify.Track.Artwork}}hidden{{end}}><span><strong class="track-name" dir="auto">{{.Spotify.Track.Name}}</strong><span class="track-artist" dir="auto">{{.Spotify.Track.Artist}}</span></span><span class="track-arrow" aria-hidden="true">↗</span></a>
+	</div>
+	<div class="listening-favorites" {{if not .Spotify.Favorites}}hidden{{end}}><p class="listening-label">Recent favorites <span>Past four weeks</span></p><ol>{{range .Spotify.Favorites}}<li><a href="{{.URL}}" rel="noopener noreferrer"><strong dir="auto">{{.Name}}</strong><span dir="auto">{{.Artist}}</span></a></li>{{end}}</ol></div>
+	<p class="listening-updated">Updated <time datetime="{{.Spotify.Updated.Format "2006-01-02T15:04:05Z07:00"}}">{{.Spotify.Updated.Format "15:04"}}</time></p>
+</section>
+{{end}}
+{{end}}

@@ -182,6 +182,37 @@
 		openPopover(anchor, wrap);
 	}
 
+	var FONTS = [
+		["", "Default", ""], ["sans", "Sans-serif", "f-sans"],
+		["serif", "Serif", "f-serif"], ["mono", "Monospace", "f-mono"],
+		["vazir", "Vazirmatn (وزیرمتن)", "f-vazir"],
+		["sahel", "Sahel (ساحل)", "f-sahel"], ["shabnam", "Shabnam (شبنم)", "f-shabnam"]
+	];
+
+	function fontAt(node) {
+		var el = node && (node.nodeType === 1 ? node : node.parentElement);
+		while (el && el !== editor) {
+			var font = Array.from(el.classList).find(function (c) { return /^f-(sans|serif|mono|vazir|sahel|shabnam)$/.test(c); });
+			if (font) return font.slice(2);
+			el = el.parentElement;
+		}
+		return "";
+	}
+
+	function selectedFont() {
+		var range = Ed.range();
+		if (!range || !Ed.selInEditor()) return "";
+		if (range.collapsed) return fontAt(range.startContainer);
+		var found = new Set();
+		var walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+		while (walker.nextNode()) {
+			var node = walker.currentNode;
+			if (node.textContent.trim() && range.intersectsNode(node)) found.add(fontAt(node));
+			if (found.size > 1) return null;
+		}
+		return found.size ? found.values().next().value : fontAt(range.startContainer);
+	}
+
 	function fontPopover(anchor) {
 		Ed.saveSel();
 
@@ -191,19 +222,24 @@
 		var list = document.createElement("div");
 		list.className = "font-options";
 
-		[
-			["", "Default", ""],
-			["sans", "Sans-serif", "f-sans"],
-			["serif", "Serif", "f-serif"],
-			["mono", "Monospace", "f-mono"],
-			["vazir", "Vazirmatn (وزیرمتن)", "f-vazir"],
-			["sahel", "Sahel (ساحل)", "f-sahel"],
-			["shabnam", "Shabnam (شبنم)", "f-shabnam"]
-		].forEach(function (o) {
+		var current = selectedFont();
+		var hint = document.createElement("p");
+		hint.className = "font-current";
+		hint.textContent = current === null ? "Mixed fonts" : "Current: " + FONTS.find(function (f) { return f[0] === current; })[1];
+		wrap.appendChild(hint);
+		FONTS.forEach(function (o) {
 			var b = document.createElement("button");
 			b.type = "button";
 			b.className = "menu-item " + o[2];
+			b.classList.toggle("is-active", current === o[0]);
+			b.dataset.font = o[0];
+			b.setAttribute("aria-pressed", current === o[0] ? "true" : "false");
 			b.textContent = o[1];
+			if (current === o[0]) {
+				var check = document.createElement("span");
+				check.className = "font-check"; check.setAttribute("aria-hidden", "true"); check.textContent = "✓";
+				b.appendChild(check);
+			}
 			b.addEventListener("click", function () { closePopover(); Ed.applyClass("f", o[0]); });
 			list.appendChild(b);
 		});
@@ -853,6 +889,14 @@
 			});
 		});
 
+		if (toolbar) {
+			var fontButton = Ed.$('[data-act="font"]', toolbar);
+			if (fontButton && Ed.selInEditor()) {
+				var font = selectedFont();
+				fontButton.classList.toggle("is-on", !!font);
+				fontButton.title = font === null ? "Font: mixed selection" : "Font: " + FONTS.find(function (f) { return f[0] === font; })[1];
+			}
+		}
 		if (toolbar) {
 			var undo = Ed.$('[data-act="undo"]', toolbar), redo = Ed.$('[data-act="redo"]', toolbar);
 			if (undo) undo.disabled = !Ed.canUndo();

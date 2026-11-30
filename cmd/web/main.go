@@ -24,6 +24,7 @@ import (
 
 	"lets.go/internal/markdown"
 	"lets.go/internal/models"
+	"lets.go/internal/spotify"
 	"lets.go/internal/storage"
 	"lets.go/ui"
 )
@@ -32,6 +33,12 @@ type application struct {
 	logger         *slog.Logger
 	posts          *models.PostModel
 	admin          *models.AdminModel
+	library        *models.LibraryModel
+	spotify        *spotify.Client
+	location       *time.Location
+	contactEmail   string
+	githubURL      string
+	siteIcon       string
 	templateCache  map[string]*template.Template
 	formDecoder    *schema.Decoder
 	sessionManager *scs.SessionManager
@@ -133,6 +140,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	location, err := time.LoadLocation(envOrDefault("SITE_TIMEZONE", "Asia/Tehran"))
+	if err != nil {
+		logger.Error("invalid SITE_TIMEZONE", "err", err)
+		os.Exit(1)
+	}
 	secure := tlsConfig != nil || envBool("COOKIE_SECURE")
 
 	sessionManager := scs.New()
@@ -148,6 +160,11 @@ func main() {
 		logger:            logger,
 		posts:             &models.PostModel{DB: db},
 		admin:             &models.AdminModel{DB: db},
+		library:           &models.LibraryModel{DB: db},
+		location:          location,
+		contactEmail:      strings.TrimSpace(os.Getenv("CONTACT_EMAIL")),
+		githubURL:         strings.TrimSpace(os.Getenv("CONTACT_GITHUB")),
+		siteIcon:          strings.TrimSpace(os.Getenv("SITE_ICON")),
 		templateCache:     templateCache,
 		formDecoder:       schema.NewDecoder(),
 		sessionManager:    sessionManager,
@@ -169,6 +186,7 @@ func main() {
 		plausibleSrc:      envOrDefault("PLAUSIBLE_SRC", "https://plausible.io/js/script.js"),
 	}
 	app.renders = newRenderCache(app.renderPostHTML)
+	app.initSpotify()
 
 	app.refreshMediaIndex(context.Background())
 
@@ -194,6 +212,7 @@ func main() {
 	maintenanceCtx, stopMaintenance := context.WithCancel(context.Background())
 	defer stopMaintenance()
 	go app.maintainMedia(maintenanceCtx)
+	go app.spotify.Run(maintenanceCtx, func(err error) { app.logger.Warn("Spotify refresh unavailable", "err", err) })
 
 	shutdown := make(chan struct{})
 

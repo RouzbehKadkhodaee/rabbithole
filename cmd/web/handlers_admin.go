@@ -260,6 +260,7 @@ func (app *application) adminDashboard(w http.ResponseWriter, r *http.Request) {
 
 type postForm struct {
 	Title               string `schema:"title"`
+	Intro               string `schema:"intro"`
 	Body                string `schema:"body"`
 	Tags                string `schema:"tags"`
 	PublishAt           string `schema:"publish_at"`
@@ -272,6 +273,7 @@ func validatePostForm(form *postForm) {
 		form.AddFieldError("tags", err.Error())
 	}
 	form.CheckField(validator.NotBlank(form.Title), "title", "Give your post a title")
+	form.CheckField(validator.MaxChars(form.Intro, 400), "intro", "Introduction cannot be more than 400 characters")
 	form.CheckField(validator.MaxChars(form.Title, 200), "title", "Title cannot be more than 200 characters")
 	form.CheckField(utf8.RuneCountInString(form.Body) <= 2_000_000, "body", "This post is too long")
 	if strings.TrimSpace(form.PublishAt) != "" {
@@ -375,7 +377,7 @@ func (app *application) postFormNewPost(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	id, err := app.posts.Insert(form.Title, form.Body, status, form.Tags)
+	id, err := app.posts.Insert(form.Title, form.Body, status, form.Tags, form.Intro)
 	if err != nil {
 		app.serverError(w, r, err)
 		return
@@ -419,6 +421,7 @@ func (app *application) postFormEdit(w http.ResponseWriter, r *http.Request) {
 
 	app.renderEditor(w, r, http.StatusOK, post, postForm{
 		Title:     post.Title,
+		Intro:     post.Intro,
 		Body:      post.Body,
 		Tags:      joinTagNames(post.Tags),
 		PublishAt: formatPublishAtInput(post.PublishAt),
@@ -481,7 +484,7 @@ func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	if err := app.posts.Update(id, form.Title, form.Body, form.Tags); err != nil {
+	if err := app.posts.Update(id, form.Title, form.Body, form.Tags, form.Intro); err != nil {
 		app.serverError(w, r, err)
 		return
 	}
@@ -601,6 +604,11 @@ func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
 		title = string([]rune(title)[:200])
 	}
 
+	intro := strings.TrimSpace(r.PostFormValue("intro"))
+	if utf8.RuneCountInString(intro) > 400 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "Introduction cannot be more than 400 characters"})
+		return
+	}
 	body := cleanBody(r.PostFormValue("body"))
 	tags := r.PostFormValue("tags")
 	if err := models.ValidateTags(tags); err != nil {
@@ -611,7 +619,7 @@ func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PostFormValue("id"))
 
 	if id == 0 {
-		newID, err := app.posts.Insert(title, body, models.StatusDraft, tags)
+		newID, err := app.posts.Insert(title, body, models.StatusDraft, tags, intro)
 		if err != nil {
 			app.serverError(w, r, err)
 			return
@@ -636,7 +644,7 @@ func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if err := app.posts.Update(id, title, body, tags); err != nil {
+		if err := app.posts.Update(id, title, body, tags, intro); err != nil {
 			app.serverError(w, r, err)
 			return
 		}

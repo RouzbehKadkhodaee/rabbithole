@@ -89,13 +89,13 @@ func (app *application) publishMedia(ctx context.Context, body string) error {
 }
 
 // cleanupUnusedMedia must be called with contentMu held. Saved references from
-// every post (including drafts/archives) protect the entire variant group.
+// every post (including drafts/archives) and shelf cover protect the variant group.
 // candidates limits immediate cleanup to media removed from a particular post.
 func (app *application) cleanupUnusedMedia(ctx context.Context, candidates map[string]bool, cutoff time.Time, keepStaged bool) error {
 	if candidates != nil && len(candidates) == 0 {
 		return nil
 	}
-	bodies, err := app.posts.AllBodies()
+	bodies, err := app.allMediaBodies()
 	if err != nil {
 		return err
 	}
@@ -200,4 +200,19 @@ func (app *application) maintainMedia(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+func (app *application) allMediaBodies() ([]string, error) {
+	bodies, err := app.posts.AllBodies()
+	if err != nil {
+		return nil, err
+	}
+	if app.library != nil {
+		more, err := app.library.MediaBodies()
+		if err != nil {
+			return nil, err
+		}
+		bodies = append(bodies, more...)
+	}
+	return bodies, nil
 }

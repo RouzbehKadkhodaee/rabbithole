@@ -74,6 +74,12 @@
 			<textarea id="title" name="title" class="title-input" dir="auto" rows="1" maxlength="200" placeholder="Untitled" aria-label="Post title" autocomplete="off">{{.Form.Title}}</textarea>
 		</div>
 
+		<div class="field intro-field">
+			<label for="intro">Introduction <span class="optional-label">optional</span></label>
+			{{with .Form.FieldErrors.intro}}<p class="error" role="alert">{{.}}</p>{{end}}
+			<textarea id="intro" name="intro" rows="2" maxlength="400" dir="auto" placeholder="A short opening sentence, shown beneath the title.">{{.Form.Intro}}</textarea>
+		</div>
+
 		<div class="field tags-field">
 			{{with .Form.FieldErrors.tags}}<p class="error" role="alert">{{.}}</p>{{end}}
 			<input type="text" name="tags" id="tags" value="{{.Form.Tags}}" list="tag-options" placeholder="Add tags — press Enter or comma" aria-label="Tags" aria-describedby="tag-count" autocomplete="off">
@@ -156,8 +162,10 @@
 		<div class="preview-frame" id="preview-frame">
 			<article class="post">
 				<h1 id="pv-title"></h1>
+				<p id="pv-intro" class="post-introduction" dir="auto" hidden></p>
 				<div class="meta" id="pv-meta"></div>
-				<div class="markdown" id="pv-content"></div>
+				<div class="markdown article-body" id="pv-content"></div>
+				<div class="post-tags" id="pv-tags"></div>
 			</article>
 		</div>
 	</div>

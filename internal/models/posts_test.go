@@ -49,20 +49,20 @@ func TestPostModelLifecycleSearchScheduleAndRelated(t *testing.T) {
 	db := openTestDB(t)
 	m := &PostModel{DB: db}
 
-	id1, err := m.Insert("Go Concurrency Patterns", "<p>Goroutines and channels are great.</p>", StatusPublished, "go,backend")
+	id1, err := m.Insert("Go Concurrency Patterns", "<p>Goroutines and channels are great.</p>", StatusPublished, "go,backend", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = m.Delete(id1) })
 
-	id2, err := m.Insert("Testing Go Services", "<p>Unit tests keep regressions away.</p>", StatusPublished, "go,testing")
+	id2, err := m.Insert("Testing Go Services", "<p>Unit tests keep regressions away.</p>", StatusPublished, "go,testing", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = m.Delete(id2) })
 
 	// Scheduled future post must stay hidden from public queries.
-	id3, err := m.Insert("Future Post Secret", "<p>Not public yet.</p>", StatusPublished, "go")
+	id3, err := m.Insert("Future Post Secret", "<p>Not public yet.</p>", StatusPublished, "go", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,5 +149,35 @@ func TestTagLimits(t *testing.T) {
 	}
 	if err := ValidateTags(strings.Repeat("ف", MaxTagChars+1)); err == nil {
 		t.Fatal("accepted too long tag")
+	}
+}
+
+func TestPostIntroductionRoundTrip(t *testing.T) {
+	m := &PostModel{DB: openTestDB(t)}
+	id, err := m.Insert("Introduction test", "<p>The body is separate.</p>", StatusPublished, "writing", "A short opening. مقدمه کوتاه")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Delete(id) })
+	post, err := m.Get(id)
+	if err != nil || post.Intro != "A short opening. مقدمه کوتاه" {
+		t.Fatalf("post=%+v error=%v", post, err)
+	}
+	published, err := m.GetBySlug(post.Slug)
+	if err != nil || published.Intro != post.Intro {
+		t.Fatalf("published=%+v error=%v", published, err)
+	}
+	if found, total, err := m.Search("مقدمه", 1, 10); err != nil || total != 1 || found[0].ID != id {
+		t.Fatalf("intro search: posts=%+v total=%d err=%v", found, total, err)
+	}
+	if err := m.Update(id, post.Title, post.Body, "writing", "Updated introduction."); err != nil {
+		t.Fatal(err)
+	}
+	post, err = m.Get(id)
+	if err != nil || post.Intro != "Updated introduction." {
+		t.Fatalf("updated=%+v error=%v", post, err)
+	}
+	if _, err := m.Insert("Too long", "", StatusDraft, "", strings.Repeat("ف", 401)); err == nil {
+		t.Fatal("accepted introduction over 400 characters")
 	}
 }

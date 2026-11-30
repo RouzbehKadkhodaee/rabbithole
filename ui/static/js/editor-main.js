@@ -10,6 +10,7 @@
 	var $ = Ed.$;
 
 	var titleEl = $("#title");
+	var introEl = $("#intro");
 	var tagsInput = $("#tags");
 	var publishAtInput = $("#publish-at");
 	var statusEl = $("#save-status");
@@ -182,12 +183,17 @@
 
 	// ── Change tracking, local backup, autosave ────────────────────
 
-	var initial = { title: titleEl ? titleEl.value : "", tags: "", publishAt: publishAtInput ? publishAtInput.value : "", body: "" };
+	var initial = {
+		title: titleEl ? titleEl.value : "",
+		intro: introEl ? introEl.value : "",
+		tags: "", publishAt: publishAtInput ? publishAtInput.value : "", body: ""
+	};
 	var backupKey = function () { return "blog-backup:" + (Ed.postId || "new"); };
 
 	function payload() {
 		return {
 			title: titleEl ? titleEl.value : "",
+			intro: introEl ? introEl.value : "",
 			tags: tagString(),
 			publishAt: publishAtInput ? publishAtInput.value : "",
 			body: Ed.serialize()
@@ -195,7 +201,7 @@
 	}
 
 	function differsFromInitial(p) {
-		return form.dataset.hasErrors === "1" || p.title !== initial.title || p.tags !== initial.tags || p.publishAt !== initial.publishAt || p.body !== initial.body;
+		return form.dataset.hasErrors === "1" || p.title !== initial.title || p.intro !== initial.intro || p.tags !== initial.tags || p.publishAt !== initial.publishAt || p.body !== initial.body;
 	}
 
 	function updateSaveButton() {
@@ -205,6 +211,7 @@
 		save.title = dirty ? "Save changes" : "All changes are saved";
 	}
 
+	if (introEl) introEl.addEventListener("input", contentChanged);
 	if (publishAtInput) {
 		publishAtInput.addEventListener("change", contentChanged);
 	}
@@ -232,7 +239,7 @@
 	Ed.on("change", contentChanged);
 
 	function writeBackup(p) {
-		try { localStorage.setItem(backupKey(), JSON.stringify({ title: p.title, tags: p.tags, publishAt: p.publishAt, body: p.body, ts: Date.now() })); } catch (e) { /* storage full or blocked */ }
+		try { localStorage.setItem(backupKey(), JSON.stringify({ title: p.title, intro: p.intro, tags: p.tags, publishAt: p.publishAt, body: p.body, ts: Date.now() })); } catch (e) { /* storage full or blocked */ }
 	}
 
 	function clearBackup() {
@@ -261,6 +268,7 @@
 		var fd = new URLSearchParams();
 		fd.append("id", Ed.postId || "");
 		fd.append("title", p.title);
+		fd.append("intro", p.intro);
 		fd.append("tags", p.tags);
 		fd.append("publish_at", p.publishAt || "");
 		fd.append("body", p.body);
@@ -326,7 +334,7 @@
 		try { b = JSON.parse(raw); } catch (e) { clearBackup(); return; }
 
 		var serverTime = Number(form.dataset.updated) || 0;
-		var sameAsServer = b.title === initial.title && b.body === initial.body && (b.tags || "") === initial.tags && (b.publishAt || "") === initial.publishAt;
+		var sameAsServer = b.title === initial.title && (b.intro || "") === initial.intro && b.body === initial.body && (b.tags || "") === initial.tags && (b.publishAt || "") === initial.publishAt;
 		if (sameAsServer || (serverTime && b.ts <= serverTime)) { clearBackup(); return; }
 
 		banner.hidden = false;
@@ -341,6 +349,7 @@
 		restore.textContent = "Restore";
 		restore.addEventListener("click", function () {
 			if (titleEl) { titleEl.value = b.title; autoGrow(); }
+			if (introEl) introEl.value = b.intro || "";
 			if (publishAtInput) publishAtInput.value = b.publishAt || "";
 			Ed.load(b.body);
 			Ed.initHistory();
@@ -391,6 +400,8 @@
 			.then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
 			.then(function (html) {
 				$("#pv-title").textContent = p.title.trim() || "Untitled";
+				$("#pv-intro").textContent = p.intro;
+				$("#pv-intro").hidden = !p.intro.trim();
 
 				var meta = $("#pv-meta");
 				meta.innerHTML = "";
@@ -400,11 +411,13 @@
 				mins.textContent = Ed.stats().minutes + " min read";
 				meta.appendChild(time);
 				meta.appendChild(mins);
+				var previewTags = $("#pv-tags");
+				previewTags.textContent = "";
 				tags.forEach(function (t) {
 					var a = document.createElement("span");
 					a.className = "tag";
 					a.textContent = "#" + t;
-					meta.appendChild(a);
+					previewTags.appendChild(a);
 				});
 
 				$("#pv-content").innerHTML = html;
@@ -617,6 +630,7 @@
 
 	initial = {
 		title: titleEl ? titleEl.value : "",
+		intro: introEl ? introEl.value : "",
 		tags: tagString(),
 		publishAt: publishAtInput ? publishAtInput.value : "",
 		body: Ed.serialize()

@@ -1,0 +1,17 @@
+{{define "itemCover"}}
+<div class="item-cover kind-{{.Kind}}">{{if .CoverURL}}<img src="{{.CoverURL}}" alt="Cover of {{.Title}}" width="96" height="128" loading="lazy" decoding="async">{{else}}{{if eq .Kind "book"}}{{template "bookIcon" .}}{{else if eq .Kind "film"}}{{template "filmIcon" .}}{{else if eq .Kind "podcast"}}{{template "podcastIcon" .}}{{else}}{{template "projectIcon" .}}{{end}}{{end}}</div>
+{{end}}
+{{define "libraryCard"}}
+<article class="shelf-card">
+	<a class="cover-link" href="/shelf/{{.ID}}" aria-label="Notes on {{.Title}}">{{template "itemCover" .}}</a>
+	<div class="item-copy"><div class="item-kicker"><span>{{.KindLabel}}</span><span>{{.StatusLabel}}</span></div><h3 dir="auto"><a href="/shelf/{{.ID}}">{{.Title}}</a></h3>{{if .Creator}}<p class="item-creator" dir="auto">{{.Creator}}</p>{{end}}
+		<div class="item-progress-line"><span>{{.ProgressLabel}}</span>{{if and (gt .Total 0) (ne .Kind "film")}}<span class="progress-percent">{{.Percent}}%</span>{{end}}{{if .Rating.Valid}}<span class="item-rating">{{printf "%.1f" .Rating.Float64}}<span class="muted"> / 5</span></span>{{end}}</div>
+		{{if and (gt .Total 0) (ne .Kind "film")}}<progress class="book-progress" value="{{.Progress}}" max="{{.Total}}" aria-label="{{.Title}}: {{.ProgressLabel}}"></progress>{{end}}
+		{{if .LatestNote}}{{if .LatestSpoiler}}<details class="spoiler-note"><summary>A note, with spoilers</summary><p dir="auto">{{.NotePreview}}</p></details>{{else}}<p class="item-note" dir="auto">{{.NotePreview}}</p>{{end}}{{end}}
+		<a class="item-history quiet-link" href="/shelf/{{.ID}}">{{if .UpdateCount}}{{.UpdateCount}} {{if eq .UpdateCount 1}}note{{else}}notes{{end}}{{else}}Follow along{{end}} <span aria-hidden="true">↗</span></a>
+	</div>
+</article>
+{{end}}
+{{define "timeline"}}
+<ol class="progress-timeline">{{range .LibraryUpdates}}<li><div class="timeline-date"><time datetime="{{.Created.Format "2006-01-02T15:04:05Z07:00"}}">{{humanDate .Created}}<span class="timeline-clock">{{.Created.Format "15:04"}}</span></time>{{if not .Public}}<span class="privacy-label">Private note</span>{{end}}</div><div class="timeline-copy"><div class="timeline-meta">{{if ne $.LibraryItem.Kind "film"}}<span>{{.ProgressLabel}}</span>{{end}}<span>{{.Status}}</span>{{if .Rating.Valid}}<span>{{printf "%.1f" .Rating.Float64}} / 5</span>{{end}}</div>{{if .Body}}{{if .Spoiler}}<details class="spoiler-note"><summary>Read note (spoilers)</summary><p dir="auto">{{.Body}}</p></details>{{else}}<p dir="auto">{{.Body}}</p>{{end}}{{else}}<p class="muted">Progress updated.</p>{{end}}</div></li>{{else}}<li class="empty-shelf">The first note is still to come.</li>{{end}}</ol>
+{{end}}
