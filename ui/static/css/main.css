@@ -176,9 +176,11 @@ h1 {
 }
 
 .wrap {
+	--gutter-left: max(1.25rem, env(safe-area-inset-left));
+	--gutter-right: max(1.25rem, env(safe-area-inset-right));
 	max-width: var(--wrap);
 	margin-inline: auto;
-	padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
+	padding-inline: var(--gutter-left) var(--gutter-right);
 }
 
 main.wrap { min-height: 70vh; padding-block: 2rem 3rem; }
@@ -210,6 +212,7 @@ main.wrap { min-height: 70vh; padding-block: 2rem 3rem; }
 }
 
 .site-header nav {
+	position: relative;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
@@ -1432,7 +1435,7 @@ body:not(.is-editor) .editor-toolbar { top: var(--header-h); }
 }
 
 @media (max-width: 40rem) {
-	.wrap { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+	.wrap { --gutter-left: max(1rem, env(safe-area-inset-left)); --gutter-right: max(1rem, env(safe-area-inset-right)); }
 	main.wrap { padding-block: 1.25rem 2rem; }
 	.site-header nav { gap: 0.5rem; }
 	.brand { font-size: 0.95rem; min-width: 0; }
@@ -1516,7 +1519,7 @@ body:not(.is-editor) .editor-toolbar { top: var(--header-h); }
 .icon-button:hover, .nav-search summary:hover { background: var(--code-bg); }
 .nav-search summary { list-style: none; }
 .nav-search summary::-webkit-details-marker { display: none; }
-.nav-search-form { position: absolute; top: calc(100% + 0.5rem); right: max(1rem, calc((100vw - 44rem) / 2)); width: min(22rem, calc(100vw - 2rem)); padding: 1.1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+.nav-search-form { position: absolute; top: calc(100% + 0.5rem); right: var(--gutter-right); width: min(22rem, calc(100% - var(--gutter-left) - var(--gutter-right))); padding: 1.1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
 .nav-search-form label { display: block; font-size: 0.82rem; margin-bottom: 0.6rem; font-weight: 600; }
 .nav-search-form > div { display: flex; gap: 0.4rem; }
 .nav-search-form input { min-width: 0; width: 100%; padding: 0.6rem 0.75rem; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); }
@@ -1548,9 +1551,14 @@ body:not(.is-editor) .editor-toolbar { top: var(--header-h); }
 .post-card h2 { line-height: 1.45; }
 .post-card .excerpt { line-height: 1.8; max-width: 62ch; }
 
-.is-reading main.wrap { max-width: 68rem; padding-block: 2.5rem 4rem; }
-.reading-layout { display: grid; grid-template-columns: minmax(0, 40rem) minmax(0, 13rem); justify-content: center; align-items: start; gap: 4rem; }
-.reading-layout.without-toc { grid-template-columns: minmax(0, 40rem); }
+.is-reading { --article-column: 40rem; --contents-column: 13rem; --reading-gap: 4rem; }
+.is-reading main.wrap { padding-block: 2.5rem 4rem; }
+.reading-layout { display: grid; grid-template-columns: minmax(0, var(--article-column)) minmax(0, var(--contents-column)); justify-content: center; align-items: start; gap: var(--reading-gap); }
+.reading-layout.without-toc { grid-template-columns: minmax(0, var(--article-column)); }
+@media (width > 63rem) {
+	.is-reading { --wrap: calc(var(--article-column) + 2.5rem); }
+	.is-reading.has-contents { --wrap: calc(var(--article-column) + var(--contents-column) + var(--reading-gap) + 2.5rem); }
+}
 .post { min-width: 0; }
 .post-header { padding-bottom: 2.75rem; }
 .back-to-posts { margin-bottom: 2rem; font-size: 0.8rem; color: var(--muted); }
@@ -1614,7 +1622,6 @@ body:not(.is-editor) .editor-toolbar { top: var(--header-h); }
 .font-options .menu-item.is-active { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); font-weight: 650; }
 .font-check { margin-inline-start: auto; padding-inline-start: 1rem; }
 @media (max-width: 63rem) {
-	.is-reading main.wrap { max-width: 44rem; }
 	.reading-layout, .reading-layout.without-toc { display: block; }
 	.article-sidebar { display: none; }
 	.mobile-contents { display: block; margin-bottom: 2rem; padding: 0.65rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); }
@@ -1655,7 +1662,8 @@ body:not(.is-editor) .editor-toolbar { top: var(--header-h); }
 }
 
 /* A public commonplace: a personal introduction and a living shelf. */
-.is-about main.wrap, .is-now main.wrap, .is-shelf main.wrap { max-width: 66rem; padding-block: 3rem 5rem; }
+:is(.is-about, .is-now, .is-shelf) { --wrap: 66rem; }
+:is(.is-about, .is-now, .is-shelf) main.wrap { padding-block: 3rem 5rem; }
 .about-hero { padding-block: 2rem 3.5rem; border-bottom: 1px solid var(--border); }
 .about-hero h1 { font-size: clamp(3rem, 6vw, 5rem); line-height: 1.12; letter-spacing: -0.05em; margin-bottom: 1.5rem; }
 .about-hero h1 > span { color: var(--accent); }

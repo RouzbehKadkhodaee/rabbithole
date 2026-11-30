@@ -8,7 +8,7 @@
 	<meta property="article:modified_time" content="{{.Post.Updated.UTC.Format "2006-01-02T15:04:05Z"}}">
 {{end}}
 
-{{define "bodyclass"}}is-reading{{end}}
+{{define "bodyclass"}}is-reading{{if ge (len .Headings) 3}} has-contents{{end}}{{end}}
 
 {{define "main"}}
 <progress id="reading-progress" class="reading-progress" max="100" value="0" aria-label="Article reading progress" hidden></progress>
