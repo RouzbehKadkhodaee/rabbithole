@@ -75,7 +75,7 @@ func TestCommonplaceTemplatesAndListening(t *testing.T) {
 		form any
 	}{
 		{"about.tmpl", nil}, {"now.tmpl", nil}, {"shelf.tmpl", nil}, {"shelf_item.tmpl", nil},
-		{"commonplace.tmpl", nil}, {"library_form.tmpl", libraryForm{}}, {"library_history.tmpl", nil},
+		{"site_pages.tmpl", nil}, {"commonplace.tmpl", nil}, {"library_form.tmpl", libraryForm{}}, {"library_history.tmpl", nil},
 	} {
 		t.Run(tc.page, func(t *testing.T) {
 			var out bytes.Buffer
@@ -85,9 +85,12 @@ func TestCommonplaceTemplatesAndListening(t *testing.T) {
 		})
 	}
 	var out bytes.Buffer
-	data := templateData{SpotifyConfigured: true, SpotifyConnected: true, SpotifySharing: true, SiteTimeZone: "Asia/Tehran", Spotify: spotify.View{Track: spotify.Track{Name: "<script>unsafe</script>", Artist: "Artist", URL: "https://open.spotify.com/track/example"}, Updated: time.Now()}}
+	data := templateData{SpotifyConfigured: true, SpotifyConnected: true, SpotifySharing: true, SiteTimeZone: "Asia/Tehran", Spotify: spotify.View{Track: spotify.Track{Name: "<script>unsafe</script>", Artist: "Artist", URL: "https://open.spotify.com/track/example"}, Updated: time.Now(), Favorites: []spotify.Track{{Name: "Favorite", Artwork: "https://i.scdn.co/image/favorite"}}}}
 	if err := cache["now.tmpl"].ExecuteTemplate(&out, "listeningCard", data); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `class="favorite-art" src="https://i.scdn.co/image/favorite"`) {
+		t.Fatal("favorite artwork missing")
 	}
 	if strings.Contains(out.String(), "<script>") || !strings.Contains(out.String(), "spotify-logo.svg") || !strings.Contains(out.String(), "&lt;script&gt;") {
 		t.Fatal("listening metadata not escaped or attribution missing")

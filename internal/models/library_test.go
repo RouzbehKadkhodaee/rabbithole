@@ -39,6 +39,17 @@ func TestLibraryProgressHistoryAndVisibility(t *testing.T) {
 	if err != nil || i.LatestNote != "Changed my mind" {
 		t.Fatal("private note leaked into public card")
 	}
+	if _, err := m.SaveItem(i, " ", true, false); err != nil {
+		t.Fatal(err)
+	}
+	i.Title = "A corrected title"
+	if _, err := m.SaveItem(i, "", true, false); err != nil {
+		t.Fatal(err)
+	}
+	_, count, err = m.Updates(id, false, 1)
+	if err != nil || count != 3 {
+		t.Fatalf("non-progress edits changed history: count=%d err=%v", count, err)
+	}
 	i.Public = false
 	if _, err := m.SaveItem(i, "", false, false); err != nil {
 		t.Fatal(err)

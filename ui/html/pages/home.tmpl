@@ -4,23 +4,22 @@
 {{define "main"}}
 <section class="welcome-hero" aria-labelledby="welcome-title">
 	<p class="eyebrow">A personal corner of the web</p>
-	<h1 id="welcome-title" dir="auto">Hi, I’m <span class="welcome-name">{{template "authorName" .}}</span></h1>
-	<!-- Replace this introduction with your own welcome message. -->
-	<p class="welcome-intro" dir="auto">A doctor with a wandering curiosity. This is my public commonplace book: notes on code, science, stories, and the rabbit holes in between.</p>
+	<h1 id="welcome-title" dir="auto">{{if .Pages.HomeGreeting}}{{.Pages.HomeGreeting}} {{end}}<span class="welcome-name">{{.Pages.Author}}</span></h1>
+	{{if .Pages.HomeIntro}}<p class="welcome-intro" dir="auto">{{.Pages.HomeIntro}}</p>{{end}}
 	<div class="welcome-actions">
 		<a class="button primary" href="/posts">Explore the writing <span aria-hidden="true">↗</span></a>
-		<a class="quiet-link" href="/about">A little about me <span aria-hidden="true">↓</span></a>
 	</div>
 </section>
 
-<section class="welcome-about" id="about" aria-labelledby="about-title">
-	<p class="eyebrow">Behind the words</p>
+{{if or .Pages.Bio .PageBody}}
+<section class="welcome-about" aria-labelledby="welcome-bio-title">
+	<h2 id="welcome-bio-title">Behind the words</h2>
 	<div>
-		<h2 id="about-title">A little about me</h2>
-		<p dir="auto">{{template "authorBio" .}}</p>
-		<a class="quiet-link" href="/about">The longer version <span aria-hidden="true">↗</span></a>
+		{{if .Pages.Bio}}<p dir="auto">{{.Pages.Bio}}</p>{{end}}
+		{{if .PageBody}}<div class="article-body welcome-body" dir="auto">{{.PageBody}}</div>{{end}}
 	</div>
 </section>
+{{end}}
 
 {{if or .ReadingItems .FilmItems .ProjectItems .PodcastItems}}
 <section class="home-current" aria-labelledby="home-current-title"><div class="section-heading"><h2 id="home-current-title">Between the posts</h2><a class="quiet-link" href="/now">What’s current <span aria-hidden="true">↗</span></a></div><div class="home-current-grid">{{if .ReadingItems}}{{with index .ReadingItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">On my nightstand</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{end}}{{if .FilmItems}}{{with index .FilmItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">After the credits</span><strong dir="auto">{{.Title}}</strong><span>{{.StatusLabel}}{{if .Rating.Valid}} · {{printf "%.1f" .Rating.Float64}} / 5{{end}}</span></a>{{end}}{{else if .ProjectItems}}{{with index .ProjectItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">Following a thread</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{end}}</div></section>

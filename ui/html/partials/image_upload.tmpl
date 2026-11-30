@@ -1,0 +1,12 @@
+{{define "imageUpload"}}
+<div class="field image-upload" data-image-upload>
+	<label for="{{.ID}}-file">{{.Label}} <span class="optional-label">optional</span></label>
+	<input type="hidden" name="{{.Name}}" value="{{.URL}}" data-image-url>
+	<img class="image-upload-preview" {{if .URL}}src="{{.URL}}"{{else}}hidden{{end}} alt="Current image" data-image-preview>
+	<input type="file" id="{{.ID}}-file" accept=".jpg,.jpeg,.png,.webp,.gif" aria-describedby="{{.ID}}-help" data-image-file>
+	<div class="image-upload-actions">
+		<button class="button ghost" type="button" data-image-remove {{if not .URL}}hidden{{end}}>Remove image</button>
+		<small id="{{.ID}}-help" class="field-help" data-image-status role="status">JPEG, PNG, WebP, or GIF</small>
+	</div>
+</div>
+{{end}}

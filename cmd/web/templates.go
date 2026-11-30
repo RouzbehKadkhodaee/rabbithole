@@ -39,6 +39,10 @@ type templateData struct {
 	Spotify                                                           spotify.View
 	SpotifyConfigured, SpotifyConnected, SpotifySharing               bool
 
+	Pages                 sitePages
+	RestoredProgressDraft bool
+	PageBody              template.HTML
+
 	Post models.Post
 	// Posts backs list views (home, tag, search, admin dashboard).
 	Posts        []models.Post
@@ -90,7 +94,14 @@ type mediaLibraryItem struct {
 	IsOrphan     bool
 }
 
+type imageUploadField struct {
+	ID, Name, Label, URL string
+}
+
 var functions = template.FuncMap{
+	"imageField": func(id, name, label, url string) imageUploadField {
+		return imageUploadField{ID: id, Name: name, Label: label, URL: url}
+	},
 	"humanDate": humanDate,
 	"hasPrefix": strings.HasPrefix,
 	"add":       func(a, b int) int { return a + b },

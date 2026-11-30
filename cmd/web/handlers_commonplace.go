@@ -67,6 +67,9 @@ func (app *application) nowData(data *templateData) error {
 }
 func (app *application) about(w http.ResponseWriter, r *http.Request) {
 	data := app.newTemplateData(r)
+	if !app.addSitePages(w, r, &data) {
+		return
+	}
 	if err := app.nowData(&data); err != nil {
 		app.serverError(w, r, err)
 		return
@@ -183,16 +186,6 @@ func (app *application) libraryEdit(w http.ResponseWriter, r *http.Request) {
 	item.FinishedAt.Time = item.FinishedAt.Time.In(app.timezone())
 	app.renderLibraryForm(w, r, http.StatusOK, formForItem(item))
 }
-func safeCover(raw string) bool {
-	if raw == "" {
-		return true
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	return (u.Scheme == "https" && u.Host != "" && u.User == nil) || (u.Scheme == "" && u.Host == "" && strings.HasPrefix(u.Path, "/media/") && !strings.Contains(u.Path, ".."))
-}
 func (app *application) librarySave(w http.ResponseWriter, r *http.Request) {
 	app.contentMu.Lock()
 	defer app.contentMu.Unlock()
@@ -250,12 +243,12 @@ func (app *application) librarySave(w http.ResponseWriter, r *http.Request) {
 		at, err := time.ParseInLocation("2006-01-02", f.FinishedOn, app.timezone())
 		if err != nil || at.After(time.Now()) {
 			f.AddFieldError("form", "Choose a valid date, no later than today.")
-		} else {
+		} else if !old.FinishedAt.Valid || f.FinishedOn != old.FinishedAt.Time.In(app.timezone()).Format("2006-01-02") {
 			i.FinishedAt = sql.NullTime{Time: at.UTC(), Valid: true}
 		}
 	}
-	if !safeCover(i.CoverURL) {
-		f.AddFieldError("form", "Use an HTTPS image URL or a /media/ upload.")
+	if i.CoverURL != "" && i.CoverURL != old.CoverURL && !uploadedImageURL(i.CoverURL) {
+		f.AddFieldError("form", "Choose an image file for the cover.")
 	}
 	if err := models.ValidateLibrary(i, f.Note); err != nil {
 		f.AddFieldError("form", err.Error())
@@ -303,9 +296,16 @@ func (app *application) adminNow(w http.ResponseWriter, r *http.Request) {
 	f.NotePublic = true
 	if raw := app.sessionManager.PopString(r.Context(), "library_update_draft"); raw != "" {
 		if draft, err := url.ParseQuery(raw); err == nil && draft.Get("id") == strconv.Itoa(data.LibraryItem.ID) {
-			f.Progress = draft.Get("progress")
-			f.Status = draft.Get("status")
-			f.Rating = draft.Get("rating")
+			data.RestoredProgressDraft = true
+			if draft.Has("progress") {
+				f.Progress = draft.Get("progress")
+			}
+			if draft.Has("status") {
+				f.Status = draft.Get("status")
+			}
+			if draft.Has("rating") {
+				f.Rating = draft.Get("rating")
+			}
 			f.Note = draft.Get("note")
 			f.NotePublic = draft.Get("note_public") == "1"
 			f.Spoiler = draft.Get("spoiler") == "1"
@@ -332,16 +332,19 @@ func (app *application) adminProgressUpdate(w http.ResponseWriter, r *http.Reque
 		app.notFound(w, r)
 		return
 	}
+	old := i
 	fail := func(msg string) {
 		app.sessionManager.Put(r.Context(), "flash", msg)
 		draft := url.Values{}
 		for _, key := range []string{"id", "progress", "status", "rating", "note", "note_public", "spoiler"} {
-			draft.Set(key, r.PostForm.Get(key))
+			if r.PostForm.Has(key) {
+				draft.Set(key, r.PostForm.Get(key))
+			}
 		}
 		app.sessionManager.Put(r.Context(), "library_update_draft", draft.Encode())
 		http.Redirect(w, r, fmt.Sprintf("/admin/now?item=%d", id), http.StatusSeeOther)
 	}
-	if raw := strings.TrimSpace(r.PostForm.Get("progress")); raw != "" {
+	if raw := strings.TrimSpace(r.PostForm.Get("progress")); raw != "" && i.Kind != "film" {
 		value, err := strconv.Atoi(raw)
 		if err != nil {
 			fail("Enter a whole number for progress; your note was not saved.")
@@ -360,7 +363,7 @@ func (app *application) adminProgressUpdate(w http.ResponseWriter, r *http.Reque
 		}
 		i.Rating = sql.NullFloat64{Float64: rating, Valid: true}
 	}
-	if i.Kind == "film" {
+	if i.Kind == "film" && i.Status != old.Status {
 		i.Unit = "percent"
 		i.Total = 100
 		if i.Status == "finished" {
@@ -369,12 +372,17 @@ func (app *application) adminProgressUpdate(w http.ResponseWriter, r *http.Reque
 			i.Progress = 0
 		}
 	}
-	if i.Status == "finished" && i.Total > 0 {
+	if i.Status == "finished" && i.Status != old.Status && i.Total > 0 {
 		i.Progress = i.Total
 	}
 	note := strings.TrimSpace(r.PostForm.Get("note"))
 	if err := models.ValidateLibrary(i, note); err != nil {
 		fail(err.Error() + " Your note was not saved.")
+		return
+	}
+	if note == "" && !i.ProgressChangedFrom(old) {
+		app.sessionManager.Put(r.Context(), "flash", "No changes to save.")
+		http.Redirect(w, r, fmt.Sprintf("/admin/now?item=%d", id), http.StatusSeeOther)
 		return
 	}
 	if _, err := app.library.SaveItem(i, note, r.PostForm.Get("note_public") == "1", r.PostForm.Get("spoiler") == "1"); err != nil {

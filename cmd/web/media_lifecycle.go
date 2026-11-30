@@ -214,5 +214,12 @@ func (app *application) allMediaBodies() ([]string, error) {
 		}
 		bodies = append(bodies, more...)
 	}
+	if app.admin != nil {
+		pages, err := app.loadSitePages()
+		if err != nil {
+			return nil, err
+		}
+		bodies = append(bodies, pages.mediaBody())
+	}
 	return bodies, nil
 }

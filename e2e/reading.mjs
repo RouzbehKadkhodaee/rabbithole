@@ -93,6 +93,9 @@ try {
   await step('article hierarchy, sidebar contents, and bilingual heading links are present', async () => {
     await publicPage.goto(BASE + postURL);
     assert(await publicPage.locator('.post-header .post-introduction').isVisible());
+    const contents = publicPage.locator('.article-sidebar .table-of-contents nav');
+    const hasHorizontalOverflow = await contents.evaluate(el => el.scrollWidth > el.clientWidth);
+    assert(!hasHorizontalOverflow, 'desktop contents scrolls horizontally');
     assert(await publicPage.locator('.post-header .tag').count() === 0, 'tags crowd the heading');
     assert(await publicPage.locator('.author-note').isVisible());
     assert(await publicPage.locator('.article-sidebar').isVisible());

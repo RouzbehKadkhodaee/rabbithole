@@ -1,0 +1,30 @@
+{{define "title"}}Site pages · Admin · {{.SiteName}}{{end}}
+{{define "main"}}
+<a class="quiet-link" href="/admin/">← Posts</a>
+<header class="page-heading"><h1>Site pages</h1><p>Edit the public Home and About pages.</p></header>
+<form class="library-form" method="post" action="/admin/site-pages">
+	<input type="hidden" name="_csrf" value="{{.CSRF}}">
+	{{if .ErrorMessage}}<p class="error" role="alert">{{.ErrorMessage}}</p>{{end}}
+	<fieldset class="site-page-fields">
+		<legend>Author</legend>
+		<div class="field"><label for="site-author">Display name</label><input id="site-author" name="author" value="{{.Pages.Author}}" maxlength="100" dir="auto" required></div>
+		<div class="field"><label for="site-bio">Short bio</label><textarea id="site-bio" name="bio" rows="3" maxlength="500" dir="auto">{{.Pages.Bio}}</textarea><small class="field-help">Appears under posts and on Home.</small></div>
+	</fieldset>
+	<fieldset class="site-page-fields">
+		<legend>Home</legend>
+		<div class="field"><label for="home-greeting">Greeting before your name</label><input id="home-greeting" name="home_greeting" value="{{.Pages.HomeGreeting}}" maxlength="100" dir="auto"></div>
+		<div class="field"><label for="home-intro">Opening text</label><textarea id="home-intro" name="home_intro" rows="3" maxlength="1000" dir="auto">{{.Pages.HomeIntro}}</textarea></div>
+		<div class="field"><label for="home-body">Additional content <span class="optional-label">optional, Markdown</span></label><textarea id="home-body" name="home_body" rows="5" maxlength="8000" dir="auto">{{.Pages.HomeBody}}</textarea></div>
+	</fieldset>
+	<fieldset class="site-page-fields">
+		<legend>About</legend>
+		<div class="field"><label for="about-greeting">Greeting before your name</label><input id="about-greeting" name="about_greeting" value="{{.Pages.AboutGreeting}}" maxlength="100" dir="auto"></div>
+		<div class="field"><label for="about-intro">Opening text</label><textarea id="about-intro" name="about_intro" rows="3" maxlength="1000" dir="auto">{{.Pages.AboutIntro}}</textarea></div>
+		<div class="field"><label for="about-body">Page content <span class="optional-label">Markdown</span></label><textarea id="about-body" name="about_body" rows="14" maxlength="12000" dir="auto">{{.Pages.AboutBody}}</textarea></div>
+		{{template "imageUpload" (imageField "about-image" "about_image" "About image" .Pages.AboutImage)}}
+		<div class="field"><label for="about-alt">Image description</label><input id="about-alt" name="about_alt" value="{{.Pages.AboutAlt}}" maxlength="300" dir="auto"><small class="field-help">Describe the image for screen readers. Leave blank if it’s decorative.</small></div>
+	</fieldset>
+	<div class="progress-actions"><button class="button primary" type="submit">Save pages</button><a class="quiet-link" href="/">View Home</a><a class="quiet-link" href="/about">View About</a></div>
+</form>
+{{end}}
+{{define "scripts"}}<script src="/static/js/image-upload.js?v={{.AssetVersion}}" defer></script>{{end}}

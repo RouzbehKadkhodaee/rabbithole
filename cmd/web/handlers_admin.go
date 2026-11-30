@@ -718,7 +718,7 @@ func (app *application) mediaUpload(w http.ResponseWriter, r *http.Request) {
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
 	kind, ok := allowedMedia[ext]
-	if !ok {
+	if !ok || (r.URL.Query().Get("kind") == "image" && kind != "image") {
 		app.clientError(w, r, http.StatusUnsupportedMediaType)
 		return
 	}

@@ -41,6 +41,9 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 	}
 	app.decorate(posts)
 	data := app.newTemplateData(r)
+	if !app.addSitePages(w, r, &data) {
+		return
+	}
 	data.Posts = posts
 	if err := app.nowData(&data); err != nil {
 		app.serverError(w, r, err)
@@ -93,6 +96,9 @@ func (app *application) postView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := app.newTemplateData(r)
+	if !app.addSitePages(w, r, &data) {
+		return
+	}
 	data.Post = post
 	data.Post.ReadingTime = rendered.Minutes
 	data.Content = rendered.HTML

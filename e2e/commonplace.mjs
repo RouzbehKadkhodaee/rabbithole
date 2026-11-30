@@ -5,8 +5,9 @@ track(page);
 await login(page);
 const ids=[];
 let bookID;
+const testImage='/tmp/genimg/gradient.png';
 async function ready(){ await page.waitForLoadState('load'); }
-async function addItem({kind,title,creator='',progress='0',total='0',unit='chapters',status='active',note='',rating=''}){
+async function addItem({kind,title,creator='',progress='0',total='0',unit='chapters',status='active',note='',rating='',cover=false}){
   await page.goto(BASE+'/admin/shelf/new');
   await page.selectOption('#item-kind',kind);
   await page.fill('#item-title',title);
@@ -19,14 +20,42 @@ async function addItem({kind,title,creator='',progress='0',total='0',unit='chapt
   await page.selectOption('#item-status',status);
   if(rating)await page.fill('#item-rating',rating);
   await page.fill('#item-note',note);
+  if(cover){
+    await page.setInputFiles('#item-cover-file',testImage);
+    await page.getByText('Image ready. Save to apply.',{exact:true}).waitFor();
+  }
   await Promise.all([page.waitForURL(/\/admin\/now\?item=/),page.getByRole('button',{name:'Add to shelf',exact:true}).click()]);
   const id=new URL(page.url()).searchParams.get('item');ids.push(id);return id;
 }
 try{
   await step('create a public book with an initial progress note',async()=>{
-    bookID=await addItem({kind:'book',title:'The Dispossessed',creator:'Ursula K. Le Guin',progress:'2',total:'20',note:'An opening that makes the familiar feel unfamiliar. I’m curious about the world taking shape.'});
+    bookID=await addItem({kind:'book',title:'The Dispossessed',creator:'Ursula K. Le Guin',progress:'2',total:'20',cover:true,note:'An opening that makes the familiar feel unfamiliar. I’m curious about the world taking shape.'});
     assert(await page.inputValue('#quick-progress')==='2');
     assert(await page.locator('.flash').innerText()==='Saved to your shelf.');
+  });
+  await step('uploaded cover loads and empty updates leave history unchanged',async()=>{
+    const update=page.getByRole('button',{name:'Save update'});
+    assert(await update.isDisabled(),'unchanged form allows a save');
+    await page.fill('#quick-progress','3');
+    assert(await update.isEnabled(),'progress edit should allow a save');
+    await page.fill('#quick-progress','2');
+    assert(await update.isDisabled(),'reverted value should disable save');
+    await page.fill('#quick-note','A new thought.');
+    assert(await update.isEnabled(),'note-only update should allow a save');
+    await page.fill('#quick-note','   ');
+    assert(await update.isDisabled(),'whitespace does not count as a note');
+    const csrf=await page.locator('#progress-form input[name="_csrf"]').inputValue();
+    const response=await page.request.post(BASE+'/admin/now/update',{
+      form:{_csrf:csrf,id:bookID,progress:'2',status:'active',note:' '},maxRedirects:0
+    });
+    assert(response.status()===303,'unexpected no-op response');
+    await page.goto(BASE+'/admin/shelf/'+bookID+'/history');
+    assert(await page.locator('.progress-timeline > li').count()===1,'empty update added history');
+    await page.goto(BASE+'/shelf/'+bookID);
+    const image=page.locator('.item-cover img');
+    await image.scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>document.querySelector('.item-cover img')?.naturalWidth>0);
+    await page.goto(BASE+'/admin/now?item='+bookID);
   });
   await step('quick updates append history instead of overwriting impressions',async()=>{
     await page.fill('#quick-progress','7');await page.fill('#quick-note','Chapter seven. I keep returning to the tension between belonging and freedom.');
@@ -77,10 +106,11 @@ try{
   await step('About follows the draft and contact icons have labelled links',async()=>{
     const response=await pub.goto(BASE+'/about');
     assert((await pub.locator('.about-story').innerText()).includes('public commonplace book'));
-    assert((await pub.locator('.about-quote').innerText()).includes('I can never read all the books'));
+    assert((await pub.locator('.about-prose blockquote').innerText()).includes('I can never read all the books'));
     assert(await pub.locator('a[href="mailto:hello@example.test"]').count()===1);
     assert(await pub.locator('.contact-link svg').count()===2);
     assert(!response.headers()['set-cookie']);
+    await pub.waitForFunction(()=>document.querySelector('.about-photo img')?.naturalWidth>0);
     await pub.screenshot({path:'/tmp/blog-about-desktop.png',fullPage:true});
   });
   await step('Now and Shelf link to actual notes and avoid private content',async()=>{
@@ -89,6 +119,33 @@ try{
     assert(await pub.locator('.book-progress').first().getAttribute('value')==='9');
     await pub.screenshot({path:'/tmp/blog-now-desktop.png',fullPage:true});
     await pub.goto(BASE+'/shelf');await pub.screenshot({path:'/tmp/blog-shelf-desktop.png',fullPage:true});
+  });
+  await step('Site pages changes appear on Home and About with an uploaded image',async()=>{
+    await page.goto(BASE+'/admin/site-pages');
+    const fields=['#site-author','#site-bio','#home-intro','#home-body','#about-body','#about-alt'];
+    const originals=await Promise.all(fields.map(selector=>page.inputValue(selector)));
+    const originalImage=await page.locator('[data-image-url]').inputValue();
+    try {
+      const values=['Test Writer','An updated bio.','A different welcome.','## A custom Home section','## A custom About section','Test image description'];
+      for(let i=0;i<fields.length;i++)await page.fill(fields[i],values[i]);
+      await page.setInputFiles('#about-image-file',testImage);
+      await page.getByText('Image ready. Save to apply.',{exact:true}).waitFor();
+      await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save pages'}).click()]);
+      await pub.goto(BASE+'/');
+      assert((await pub.locator('#welcome-title').innerText()).includes('Test Writer'));
+      assert(await pub.getByRole('heading',{name:'A custom Home section'}).isVisible());
+      assert(await pub.locator('a[href="/about"]').count()===1,'redundant About links');
+      await pub.goto(BASE+'/about');
+      assert(await pub.getByRole('heading',{name:'A custom About section'}).isVisible());
+      const image=pub.getByAltText('Test image description');
+      assert((await image.getAttribute('src')).startsWith('/media/'),'upload not displayed');
+      await pub.waitForFunction(()=>document.querySelector('.about-photo img')?.naturalWidth>0);
+    } finally {
+      await page.goto(BASE+'/admin/site-pages');
+      for(let i=0;i<fields.length;i++)await page.fill(fields[i],originals[i]);
+      await page.locator('[data-image-url]').evaluate((el,value)=>{el.value=value;},originalImage);
+      await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save pages'}).click()]);
+    }
   });
   await step('the icon stays blank and disabled Spotify performs no public requests',async()=>{
     assert(await pub.locator('link[rel="icon"]').count()===0,'a site icon was added');

@@ -1,24 +1,21 @@
-{{define "title"}}About Rouzbeh · {{.SiteName}}{{end}}
+{{define "title"}}About {{.Pages.Author}} · {{.SiteName}}{{end}}
 {{define "bodyclass"}}is-about{{end}}
 {{define "main"}}
 <header class="about-hero">
-	<div class="about-eyebrow"><span class="status-dot" aria-hidden="true"></span><span class="eyebrow">The person behind the pages</span></div>
-	<h1>Hi, I’m <span>{{template "authorName" .}}</span>.</h1>
-	<p class="about-deck">A doctor by training.<br>A curious person by default.</p>
+	<h1 dir="auto">{{if .Pages.AboutGreeting}}{{.Pages.AboutGreeting}} {{end}}<span>{{.Pages.Author}}</span></h1>
+	{{if .Pages.AboutIntro}}<p class="about-deck" dir="auto">{{.Pages.AboutIntro}}</p>{{end}}
 </header>
-<div class="about-layout">
-	<aside class="about-margin" aria-label="A few interests"><span>Medicine</span><span>Code &amp; mathematics</span><span>Neuroscience &amp; AI</span><span>Books &amp; cinema</span><span>Music &amp; photography</span><span class="margin-rule" aria-hidden="true"></span><span>Always following<br>another thread.</span></aside>
+<div class="about-layout{{if not .Pages.AboutImage}} about-without-image{{end}}">
+	{{if .Pages.AboutImage}}<figure class="about-photo"><img src="{{.Pages.AboutImage}}" alt="{{.Pages.AboutAlt}}" decoding="async"></figure>{{end}}
 	<div class="about-story">
-		<p class="story-lead">My curiosity stubbornly refuses to stay sandboxed in a single field.</p>
-		<p>My interests pull me in a few different directions at once—coding, math, AI, and neuroscience on one side; books, cinema, music, and photography on the other. Whenever something catches my attention, I have a habit of pulling on the thread until I understand how it actually works under the hood.</p>
-		<p>I’ve always wanted to learn everything and explore every corner of human knowledge, which constantly runs up against a frustrating hardware limitation: time. Sylvia Plath captured this feeling better than anyone:</p>
-		<blockquote class="about-quote"><p>“I can never read all the books I want; I can never be all the people I want and live all the lives I want. I can never train myself in all the skills I want. And why do I want? I want to live and feel all the shades, tones and variations of mental and physical experience possible in my life. And I am horribly limited.”</p><cite>— Sylvia Plath</cite></blockquote>
-		<p>Since I can’t live all those lives, this blog is my <strong>public commonplace book</strong>—a space to document the rabbit holes I fall into, share what I’m exploring, and start conversations around ideas worth thinking about.</p>
-		<section class="about-interests" aria-labelledby="interests-title"><p class="eyebrow">A few recurring threads</p><h2 id="interests-title">What finds its way here</h2><p>Despite my medical background, this isn’t strictly a medical blog. On any given day, you might stumble upon:</p>
-			<dl class="interest-list"><div><dt>Books, films &amp; podcasts</dt><dd>Recommendations, critiques, and deep dives into stories or episodes that stayed with me.</dd></div><div><dt>Science &amp; technology</dt><dd>Notes on papers I’m reading, especially AI, neuroscience, and the places where disciplines meet.</dd></div><div><dt>Code &amp; mathematics</dt><dd>A snippet I’ve written, a problem I’m puzzling over, or a different way of approaching something.</dd></div><div><dt>Photography</dt><dd>Frames I’ve captured along the way, and the thoughts behind them.</dd></div><div><dt>Daily finds</dt><dd>Anything that feels too interesting to keep to myself.</dd></div></dl>
-		</section>
+		{{if .PageBody}}<div class="article-body about-prose" dir="auto">{{.PageBody}}</div>{{end}}
 		<section class="about-current" aria-labelledby="about-current-title"><p class="eyebrow">Life between the posts</p><h2 id="about-current-title">A work in progress</h2><p>The books on my desk, films on my mind, and ideas I’m still figuring out. Small updates, as they happen.</p>{{if .ReadingItems}}{{with index .ReadingItems 0}}<p class="about-current-book"><span>Currently reading</span><a href="/shelf/{{.ID}}" dir="auto">{{.Title}}</a><small>{{.ProgressLabel}}</small></p>{{end}}{{end}}<a class="quiet-link" href="/now">See what I’m into now <span aria-hidden="true">↗</span></a></section>
-		<section class="say-hello" id="contact" aria-labelledby="hello-title"><p class="eyebrow">Good conversations welcome</p><h2 id="hello-title">Say hello.</h2><p>If you want to debate a film, share your take on a math puzzle, recommend a great book or paper, or just nerd out over something completely unrelated, my inbox is always open.</p>{{template "contactLinks" .}}</section>
+		{{if or .ContactEmail .GitHubURL}}
+		<section class="say-hello" id="contact" aria-labelledby="hello-title">
+			<h2 id="hello-title">Say hello.</h2>
+			{{template "contactLinks" .}}
+		</section>
+		{{end}}
 	</div>
 </div>
 {{end}}

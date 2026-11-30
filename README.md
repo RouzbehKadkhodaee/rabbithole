@@ -178,12 +178,11 @@ Example daily cron job at 03:15 UTC:
 latest three posts. The full archive lives at `/posts`; existing `/post/<slug>`
 links are unchanged, and old `/?page=...` links redirect to the archive.
 
-To personalize the site, edit these embedded templates and rebuild:
-
-- `ui/html/pages/home.tmpl`: welcome introduction and layout.
-- `ui/html/partials/author.tmpl`: your name and bio, shared by the welcome page
-  and the author note after each article.
-- `ui/html/pages/about.tmpl`: full personal introduction.
+To reuse the blog, set your site name and URL in `.env`, sign in, and open
+**Admin → Site pages**. Replace the sample author name, bio, and welcome text.
+Home and About both accept Markdown for page content, and About has an image
+picker. Save to publish the edits. Page content is stored in MySQL settings
+and included in database backups. No source changes or rebuild are needed.
 
 Posts support an optional, author-written introduction of up to 400 characters
 in the editor. It appears beneath the title and supplies list excerpts and the
@@ -262,14 +261,15 @@ GOTOOLCHAIN=go1.26.11 govulncheck ./...
 
 ## About, Now, and Shelf
 
-`/about` follows the personal introduction in your draft. `/now` shows current
+`/about` displays the introduction and image from Site pages. `/now` shows current
 books, projects, podcasts, and films finished in the past seven days. `/shelf`
 keeps the full public archive, with a dated progress and notes timeline per item.
 Use **Now & shelf** in the admin dashboard to add items and quickly record a
 chapter, page, percentage, rating, or thought. Earlier notes remain in history.
 Items and individual notes can be private; spoiler notes require opening a
-labelled disclosure. Cover images can use HTTPS URLs or existing `/media/` files;
-saved covers protect shared uploads from media cleanup.
+labelled disclosure. Upload cover images directly from the shelf item form.
+Saved covers and page images protect shared uploads from media cleanup. Progress
+history grows when a tracked value changes or you add a note.
 
 Apply `schema/005_commonplace.sql` once before starting this version (and `004`
 if your installation has not applied it yet). The new tables are additive.

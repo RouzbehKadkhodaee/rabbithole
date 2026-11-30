@@ -7,7 +7,7 @@
 	<section class="now-section" aria-labelledby="films-title"><div class="section-heading"><h2 id="films-title">After the credits</h2><span class="section-aside">Watching &amp; the past seven days</span></div><div class="now-items">{{range .FilmItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf">Nothing new on the screen this week.</p>{{end}}</div></section>
 	{{if .ProjectItems}}<section class="now-section" aria-labelledby="projects-title"><div class="section-heading"><h2 id="projects-title">Following a thread</h2><span class="section-aside">Tinkering &amp; exploring</span></div><div class="now-items">{{range .ProjectItems}}{{template "libraryCard" .}}{{end}}</div></section>{{end}}
 	{{if .PodcastItems}}<section class="now-section" aria-labelledby="podcasts-title"><div class="section-heading"><h2 id="podcasts-title">In my headphones</h2><span class="section-aside">Podcasts</span></div><div class="now-items">{{range .PodcastItems}}{{template "libraryCard" .}}{{end}}</div></section>{{end}}
-</div><aside class="now-aside">{{template "listeningCard" .}}<div class="margin-note"><p class="eyebrow">A note on these notes</p><p>First impressions change. These are thoughts in progress, with earlier updates kept along the way.</p><a class="quiet-link" href="/about">A little about me <span aria-hidden="true">↗</span></a></div></aside></div>
+</div><aside class="now-aside">{{template "listeningCard" .}}<div class="margin-note"><p class="eyebrow">A note on these notes</p><p>First impressions change. These are thoughts in progress, with earlier updates kept along the way.</p></div></aside></div>
 {{end}}
 
 {{define "scripts"}}<script src="/static/js/listening.js?v={{.AssetVersion}}" defer></script>{{end}}

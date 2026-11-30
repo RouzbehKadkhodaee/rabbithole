@@ -16,7 +16,34 @@
 		var art=card.querySelector(".track-art"),image=safeURL(track.artwork,"https://");art.hidden=!image;if(image)art.src=image;else art.removeAttribute("src");
 		var list=card.querySelector(".listening-favorites ol");list.textContent="";
 		card.querySelector(".listening-favorites").hidden=!favorites.length;
-		favorites.forEach(function(item){var li=document.createElement("li"),a=document.createElement("a"),name=document.createElement("strong"),artist=document.createElement("span");a.href=safeURL(item.url,"https://open.spotify.com/")||"https://open.spotify.com/";a.rel="noopener noreferrer";name.textContent=item.name;artist.textContent=item.artist;name.dir=artist.dir="auto";a.append(name,artist);li.appendChild(a);list.appendChild(li);});
+		favorites.forEach(function (item) {
+			var li = document.createElement("li");
+			var link = document.createElement("a");
+			var copy = document.createElement("span");
+			var name = document.createElement("strong");
+			var artist = document.createElement("span");
+			link.href = safeURL(item.url, "https://open.spotify.com/") || "https://open.spotify.com/";
+			link.rel = "noopener noreferrer";
+			var artwork = safeURL(item.artwork, "https://");
+			if (artwork) {
+				var cover = document.createElement("img");
+				cover.className = "favorite-art";
+				cover.src = artwork;
+				cover.alt = "";
+				cover.width = cover.height = 40;
+				cover.loading = "lazy";
+				cover.decoding = "async";
+				link.appendChild(cover);
+			}
+			copy.className = "favorite-copy";
+			name.textContent = item.name;
+			artist.textContent = item.artist;
+			name.dir = artist.dir = "auto";
+			copy.append(name, artist);
+			link.appendChild(copy);
+			li.appendChild(link);
+			list.appendChild(li);
+		});
 		if(view.updated){var time=card.querySelector("time");time.dateTime=view.updated;time.textContent=new Date(view.updated).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:card.dataset.timezone||"UTC"});}
 	}
 	function update(){

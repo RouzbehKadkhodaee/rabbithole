@@ -49,6 +49,8 @@ func (app *application) routes() http.Handler {
 	mux.Handle("POST /admin/logout", protected.Append(noStore).ThenFunc(app.adminLogoutPost))
 
 	mux.Handle("GET /admin/{$}", admin.ThenFunc(app.adminDashboard))
+	mux.Handle("GET /admin/site-pages", admin.ThenFunc(app.editSitePages))
+	mux.Handle("POST /admin/site-pages", admin.ThenFunc(app.saveSitePages))
 	mux.Handle("GET /admin/posts/new", admin.ThenFunc(app.postFormNew))
 	mux.Handle("POST /admin/posts/new", admin.ThenFunc(app.postFormNewPost))
 	mux.Handle("GET /admin/posts/{id}/edit", admin.ThenFunc(app.postFormEdit))

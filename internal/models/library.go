@@ -214,8 +214,15 @@ func oneOf(value string, choices ...string) bool {
 	return false
 }
 
-// SaveItem changes item metadata and appends a history entry in one transaction.
-// No earlier note is overwritten. Blank notes still record changed progress.
+// ProgressChangedFrom compares the state recorded in a progress entry.
+func (i LibraryItem) ProgressChangedFrom(old LibraryItem) bool {
+	return i.Progress != old.Progress || i.Total != old.Total || i.Unit != old.Unit ||
+		i.Status != old.Status || i.Rating.Valid != old.Rating.Valid ||
+		(i.Rating.Valid && math.Round(i.Rating.Float64*10) != math.Round(old.Rating.Float64*10))
+}
+
+// SaveItem records new items, progress changes, and notes in one transaction.
+// Metadata-only changes do not create progress entries.
 func (m *LibraryModel) SaveItem(i LibraryItem, note string, notePublic, spoiler bool) (int, error) {
 	if err := ValidateLibrary(i, note); err != nil {
 		return 0, err
@@ -231,6 +238,8 @@ func (m *LibraryModel) SaveItem(i LibraryItem, note string, notePublic, spoiler 
 	if i.Status != "finished" {
 		i.FinishedAt = sql.NullTime{}
 	}
+
+	appendHistory := true
 	if i.ID == 0 {
 		r, err := tx.Exec(`INSERT INTO library_items (kind,title,creator,cover_url,status,progress,total,unit,rating,public,finished_at,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())`, i.Kind, i.Title, i.Creator, i.CoverURL, i.Status, i.Progress, i.Total, i.Unit, i.Rating, i.Public, i.FinishedAt)
 		if err != nil {
@@ -242,20 +251,37 @@ func (m *LibraryModel) SaveItem(i LibraryItem, note string, notePublic, spoiler 
 		}
 		i.ID = int(id)
 	} else {
-		var exists int
-		if err := tx.QueryRow(`SELECT id FROM library_items WHERE id=? FOR UPDATE`, i.ID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+		var old LibraryItem
+		err := tx.QueryRow(`SELECT kind,title,creator,cover_url,status,progress,total,unit,rating,public,finished_at
+   FROM library_items WHERE id=? FOR UPDATE`, i.ID).Scan(
+			&old.Kind, &old.Title, &old.Creator, &old.CoverURL, &old.Status, &old.Progress, &old.Total,
+			&old.Unit, &old.Rating, &old.Public, &old.FinishedAt)
+		if errors.Is(err, sql.ErrNoRows) {
 			return 0, ErrNoRecord
-		} else if err != nil {
+		}
+		if err != nil {
 			return 0, err
 		}
-		_, err := tx.Exec(`UPDATE library_items SET kind=?,title=?,creator=?,cover_url=?,status=?,progress=?,total=?,unit=?,rating=?,public=?,finished_at=?,updated=UTC_TIMESTAMP() WHERE id=?`, i.Kind, i.Title, i.Creator, i.CoverURL, i.Status, i.Progress, i.Total, i.Unit, i.Rating, i.Public, i.FinishedAt, i.ID)
+		progressChanged := i.ProgressChangedFrom(old)
+		appendHistory = progressChanged || strings.TrimSpace(note) != ""
+		if !appendHistory && i.Kind == old.Kind && i.Title == old.Title && i.Creator == old.Creator &&
+			i.CoverURL == old.CoverURL && i.Public == old.Public &&
+			i.FinishedAt.Valid == old.FinishedAt.Valid && (!i.FinishedAt.Valid || i.FinishedAt.Time.Equal(old.FinishedAt.Time)) {
+			return i.ID, nil
+		}
+		if !progressChanged {
+			i.Rating = old.Rating
+		}
+		_, err = tx.Exec(`UPDATE library_items SET kind=?,title=?,creator=?,cover_url=?,status=?,progress=?,total=?,unit=?,rating=?,public=?,finished_at=?,updated=UTC_TIMESTAMP() WHERE id=?`, i.Kind, i.Title, i.Creator, i.CoverURL, i.Status, i.Progress, i.Total, i.Unit, i.Rating, i.Public, i.FinishedAt, i.ID)
 		if err != nil {
 			return 0, err
 		}
 	}
-	_, err = tx.Exec(`INSERT INTO library_updates (item_id,body,progress,total,unit,status,rating,public,spoiler,created) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())`, i.ID, note, i.Progress, i.Total, i.Unit, i.Status, i.Rating, notePublic, spoiler)
-	if err != nil {
-		return 0, err
+	if appendHistory {
+		_, err = tx.Exec(`INSERT INTO library_updates (item_id,body,progress,total,unit,status,rating,public,spoiler,created) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())`, i.ID, note, i.Progress, i.Total, i.Unit, i.Status, i.Rating, notePublic, spoiler)
+		if err != nil {
+			return 0, err
+		}
 	}
 	return i.ID, tx.Commit()
 }
