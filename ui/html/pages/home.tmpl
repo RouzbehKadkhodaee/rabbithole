@@ -6,9 +6,14 @@
 	<p class="eyebrow">A personal corner of the web</p>
 	<h1 id="welcome-title" dir="auto">{{if .Pages.HomeGreeting}}{{.Pages.HomeGreeting}} {{end}}<span class="welcome-name">{{.Pages.Author}}</span></h1>
 	{{if .Pages.HomeIntro}}<p class="welcome-intro" dir="auto">{{.Pages.HomeIntro}}</p>{{end}}
-	<div class="welcome-actions">
-		<a class="button primary" href="/posts">Explore the writing <span aria-hidden="true">↗</span></a>
+</section>
+
+<section class="latest-writing" aria-labelledby="latest-title">
+	<div class="section-heading">
+		<h2 id="latest-title">Latest writing</h2>
+		<a class="quiet-link" href="/posts">All posts <span aria-hidden="true">→</span></a>
 	</div>
+	{{template "postList" .}}
 </section>
 
 {{if or .Pages.Bio .PageBody}}
@@ -22,14 +27,6 @@
 {{end}}
 
 {{if or .ReadingItems .FilmItems .ProjectItems .PodcastItems}}
-<section class="home-current" aria-labelledby="home-current-title"><div class="section-heading"><h2 id="home-current-title">Between the posts</h2><a class="quiet-link" href="/now">What’s current <span aria-hidden="true">↗</span></a></div><div class="home-current-grid">{{if .ReadingItems}}{{with index .ReadingItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">On my nightstand</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{end}}{{if .FilmItems}}{{with index .FilmItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">After the credits</span><strong dir="auto">{{.Title}}</strong><span>{{.StatusLabel}}{{if .Rating.Valid}} · {{printf "%.1f" .Rating.Float64}} / 5{{end}}</span></a>{{end}}{{else if .ProjectItems}}{{with index .ProjectItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">Following a thread</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{end}}</div></section>
+<section class="home-current" aria-labelledby="home-current-title"><div class="section-heading"><h2 id="home-current-title">Between the posts</h2><a class="quiet-link" href="/now">What’s current <span aria-hidden="true">↗</span></a></div><div class="home-current-grid">{{if .ReadingItems}}{{with index .ReadingItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">On my nightstand</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{end}}{{if .FilmItems}}{{with index .FilmItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">After the credits</span><strong dir="auto">{{.Title}}</strong><span>{{.StatusLabel}}{{if .Rating.Valid}} · {{printf "%.1f" .Rating.Float64}} / 5{{end}}</span></a>{{end}}{{else if .ProjectItems}}{{with index .ProjectItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">Following a thread</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{else if .PodcastItems}}{{with index .PodcastItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">Listening</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{end}}</div></section>
 {{end}}
-
-<section class="latest-writing" aria-labelledby="latest-title">
-	<div class="section-heading">
-		<h2 id="latest-title">Latest writing</h2>
-		<a class="quiet-link" href="/posts">All posts <span aria-hidden="true">→</span></a>
-	</div>
-	{{template "postList" .}}
-</section>
 {{end}}

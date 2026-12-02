@@ -1,7 +1,24 @@
 {{define "title"}}The shelf · {{.SiteName}}{{end}}
 {{define "bodyclass"}}is-shelf{{end}}
 {{define "main"}}
-<header class="page-heading shelf-heading"><p class="eyebrow">Collected along the way</p><h1>The shelf.</h1><p>Books, films, and things that left a trace. A record of progress, impressions, and changing minds.</p><a class="quiet-link" href="/now">What’s current <span aria-hidden="true">↗</span></a></header>
-<nav class="shelf-filters" aria-label="Filter shelf"><a href="/shelf" {{if eq .KindFilter ""}}aria-current="page"{{end}}>Everything</a><a href="/shelf?kind=book" {{if eq .KindFilter "book"}}aria-current="page"{{end}}>Books</a><a href="/shelf?kind=film" {{if eq .KindFilter "film"}}aria-current="page"{{end}}>Films</a><a href="/shelf?kind=podcast" {{if eq .KindFilter "podcast"}}aria-current="page"{{end}}>Podcasts</a><a href="/shelf?kind=project" {{if eq .KindFilter "project"}}aria-current="page"{{end}}>Projects</a></nav>
-<div class="shelf-grid">{{range .LibraryItems}}{{template "libraryCard" .}}{{else}}<div class="empty-shelf shelf-empty"><p class="eyebrow">The story starts somewhere</p><h2>A shelf waiting to fill.</h2><p>Notes will find their way here, one book, film, or idea at a time.</p></div>{{end}}</div>{{template "pagination" .}}
+<header class="page-heading shelf-heading">
+	<h1>The shelf</h1>
+	<p>Books, films, and other things I’ve spent time with.</p>
+</header>
+<div class="shelf-toolbar">
+	<nav class="shelf-filters" aria-label="Filter shelf">
+		<a href="/shelf" {{if eq .KindFilter ""}}aria-current="page"{{end}}>Everything</a>
+		<a href="/shelf?kind=book" {{if eq .KindFilter "book"}}aria-current="page"{{end}}>Books</a>
+		<a href="/shelf?kind=film" {{if eq .KindFilter "film"}}aria-current="page"{{end}}>Films</a>
+		<a href="/shelf?kind=podcast" {{if eq .KindFilter "podcast"}}aria-current="page"{{end}}>Podcasts</a>
+		<a href="/shelf?kind=project" {{if eq .KindFilter "project"}}aria-current="page"{{end}}>Projects</a>
+	</nav>
+	<a class="quiet-link" href="/now">What’s current</a>
+</div>
+{{if .LibraryItems}}
+<div class="shelf-grid">{{range .LibraryItems}}{{template "libraryCard" .}}{{end}}</div>
+{{else}}
+<p class="empty-shelf">{{if gt .CurrentPage 1}}No entries on this page.{{else if .KindFilter}}No entries in this category yet.{{else}}Nothing on the shelf yet.{{end}}</p>
+{{end}}
+{{template "pagination" .}}
 {{end}}

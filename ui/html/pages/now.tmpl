@@ -1,13 +1,40 @@
 {{define "title"}}Now · {{.SiteName}}{{end}}
 {{define "bodyclass"}}is-now{{end}}
 {{define "main"}}
-<header class="now-heading"><p class="eyebrow">An occasionally updated snapshot</p><h1>What’s keeping<br>me <em>curious.</em></h1><p>Reading, watching, listening, and following a few loose threads. Notes from the middle of things.</p><div class="now-heading-bottom">{{if not .NowUpdated.IsZero}}<span class="updated-stamp"><span class="status-dot" aria-hidden="true"></span>Updated {{humanDate .NowUpdated}}</span>{{end}}<a class="quiet-link" href="/shelf">Browse the whole shelf <span aria-hidden="true">↗</span></a></div></header>
-<div class="now-layout"><div class="now-main">
-	<section class="now-section" aria-labelledby="reading-title"><div class="section-heading"><h2 id="reading-title">On my nightstand</h2><span class="section-aside">Currently reading</span></div><div class="now-items">{{range .ReadingItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf">A little room for the next book.</p>{{end}}</div></section>
-	<section class="now-section" aria-labelledby="films-title"><div class="section-heading"><h2 id="films-title">After the credits</h2><span class="section-aside">Watching &amp; the past seven days</span></div><div class="now-items">{{range .FilmItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf">Nothing new on the screen this week.</p>{{end}}</div></section>
-	{{if .ProjectItems}}<section class="now-section" aria-labelledby="projects-title"><div class="section-heading"><h2 id="projects-title">Following a thread</h2><span class="section-aside">Tinkering &amp; exploring</span></div><div class="now-items">{{range .ProjectItems}}{{template "libraryCard" .}}{{end}}</div></section>{{end}}
-	{{if .PodcastItems}}<section class="now-section" aria-labelledby="podcasts-title"><div class="section-heading"><h2 id="podcasts-title">In my headphones</h2><span class="section-aside">Podcasts</span></div><div class="now-items">{{range .PodcastItems}}{{template "libraryCard" .}}{{end}}</div></section>{{end}}
-</div><aside class="now-aside">{{template "listeningCard" .}}<div class="margin-note"><p class="eyebrow">A note on these notes</p><p>First impressions change. These are thoughts in progress, with earlier updates kept along the way.</p></div></aside></div>
+<header class="now-heading">
+	<h1>What’s keeping me <em>curious</em></h1>
+	<div class="now-heading-bottom">
+		{{if not .NowUpdated.IsZero}}<span class="updated-stamp">Updated <time datetime="{{.NowUpdated.Format "2006-01-02"}}">{{humanDate .NowUpdated}}</time></span>{{end}}
+		<a class="quiet-link" href="/shelf">Browse the shelf</a>
+	</div>
+</header>
+<div class="now-layout">
+	<div class="now-main">
+		<section class="now-section now-featured" aria-labelledby="reading-title">
+			<div class="section-heading"><h2 id="reading-title">Currently reading</h2></div>
+			<div class="now-items">{{range .ReadingItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf">No books in progress.</p>{{end}}</div>
+		</section>
+		<section class="now-section now-featured" aria-labelledby="films-title">
+			<div class="section-heading"><h2 id="films-title">Films</h2><span class="section-aside">Watching and watched in the past 7 days</span></div>
+			<div class="now-items">{{range .FilmItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf">No films logged this week.</p>{{end}}</div>
+		</section>
+		{{if .ProjectItems}}
+		<section class="now-section" aria-labelledby="projects-title">
+			<div class="section-heading"><h2 id="projects-title">Projects</h2></div>
+			<div class="now-items">{{range .ProjectItems}}{{template "libraryCard" .}}{{end}}</div>
+		</section>
+		{{end}}
+		{{if .PodcastItems}}
+		<section class="now-section" aria-labelledby="podcasts-title">
+			<div class="section-heading"><h2 id="podcasts-title">Podcasts</h2></div>
+			<div class="now-items">{{range .PodcastItems}}{{template "libraryCard" .}}{{end}}</div>
+		</section>
+		{{end}}
+	</div>
+	{{if and .SpotifyConfigured .SpotifyConnected .SpotifySharing}}
+	<aside class="now-aside">{{template "listeningCard" .}}</aside>
+	{{end}}
+</div>
 {{end}}
 
 {{define "scripts"}}<script src="/static/js/listening.js?v={{.AssetVersion}}" defer></script>{{end}}

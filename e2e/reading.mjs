@@ -74,7 +74,7 @@ try {
     assert((await publicPage.locator('#welcome-title').innerText()).includes('Rouzbeh'), 'author name missing');
     assert(!response.headers()['set-cookie'], 'anonymous welcome created a session');
     await publicPage.screenshot({path:'/tmp/blog-welcome-desktop.png',fullPage:true});
-    await publicPage.getByRole('link',{name:'Explore the writing'}).click();
+    await publicPage.getByRole('link',{name:'All posts'}).click();
     assert(new URL(publicPage.url()).pathname === '/posts', 'archive route missing');
     assert(await publicPage.getByRole('heading',{name:'Posts',exact:true}).isVisible());
   });
