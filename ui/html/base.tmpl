@@ -30,10 +30,10 @@
 				<a href="/about" {{if eq .Path "/about"}}class="live" aria-current="page"{{end}}>About</a>
 				<a href="/now" {{if or (eq .Path "/now") (hasPrefix .Path "/shelf")}}class="live" aria-current="page"{{end}}>Now</a>
 				<details class="nav-search">
-					<summary aria-label="Search posts" title="Search posts">{{template "searchIcon" .}}</summary>
+					<summary aria-label="Search posts" title="Search posts (/)">{{template "searchIcon" .}}</summary>
 					<form action="/search" method="GET" role="search" class="nav-search-form">
 						<label for="nav-query">Search the writing</label>
-						<div><input id="nav-query" type="search" name="q" placeholder="Find a post by title…" dir="auto" required><button type="submit" class="icon-button" aria-label="Submit search">{{template "searchIcon" .}}</button></div>
+						<div><input id="nav-query" type="search" name="q" placeholder="Search posts and tags…" maxlength="160" dir="auto" required><button type="submit" class="icon-button" aria-label="Submit search">{{template "searchIcon" .}}</button></div>
 					</form>
 				</details>
 				{{if .IsAdmin}}
@@ -53,7 +53,10 @@
 		{{template "main" .}}
 	</main>
 
-	<footer class="site-footer">© {{.CurrentYear}} {{.SiteName}}</footer>
+	<footer class="site-footer">
+		<nav aria-label="Footer"><a href="/posts">Posts</a><a href="/tags">Tags</a><a href="/now">Now</a><a href="/shelf">Shelf</a></nav>
+		<p>© {{.CurrentYear}} {{.SiteName}}</p>
+	</footer>
 	<script src="/static/js/site.js?v={{.AssetVersion}}" defer></script>
 	{{block "scripts" .}}{{end}}
 </body>

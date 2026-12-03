@@ -160,6 +160,18 @@ try{
       await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save pages'}).click()]);
     }
   });
+  await step('shelf combines filters and sorts public items, and Home shows all categories',async()=>{
+    await pub.goto(BASE+'/shelf?kind=film&status=finished&sort=rated');
+    assert(await pub.locator('.shelf-card').count()===1,'wrong filtered result count');
+    assert((await pub.locator('.shelf-statuses [aria-current]').innerText()).includes('Finished 1'),'finished count mismatch');
+    assert(await pub.locator('#shelf-sort').inputValue()==='rated','sort lost');
+    await pub.locator('.shelf-statuses a').filter({hasText:'In progress'}).click();
+    assert(await pub.locator('.shelf-card').count()===0,'status filter was ignored');
+    assert(new URL(pub.url()).searchParams.get('sort')==='rated','filter lost sort');
+    await pub.goto(BASE+'/');
+    assert(await pub.locator('.home-current-link').count()===4,'active category hidden from Home');
+    assert(await pub.locator('.site-footer a[href="/shelf"]').count()===1,'Shelf missing from footer');
+  });
   await step('the icon stays blank and disabled Spotify performs no public requests',async()=>{
     assert(await pub.locator('link[rel="icon"]').count()===0,'a site icon was added');
     const favicon=await reader.request.get(BASE+'/favicon.ico');assert(favicon.status()===204);
@@ -182,7 +194,7 @@ try{
     await page.setViewportSize({width:390,height:844});await page.goto(BASE+'/admin/now?item='+bookID);await page.screenshot({path:'/tmp/blog-progress-admin-mobile.png',fullPage:true});
   });
   await step('dark mode keeps the personal pages readable',async()=>{
-    await pub.setViewportSize({width:1440,height:1000});await pub.goto(BASE+'/now');await pub.locator('#theme-toggle').click();
+    await pub.setViewportSize({width:1440,height:1000});await pub.goto(BASE+'/now');await pub.locator('#theme-toggle').click();await pub.locator('#theme-toggle').click();
     assert(await pub.evaluate(()=>getComputedStyle(document.body).backgroundColor)==='rgb(22, 21, 19)');
     await pub.screenshot({path:'/tmp/blog-now-dark.png',fullPage:true});
   });

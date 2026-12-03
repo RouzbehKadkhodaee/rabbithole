@@ -7,18 +7,30 @@
 </header>
 <div class="shelf-toolbar">
 	<nav class="shelf-filters" aria-label="Filter shelf">
-		<a href="/shelf" {{if eq .KindFilter ""}}aria-current="page"{{end}}>Everything</a>
-		<a href="/shelf?kind=book" {{if eq .KindFilter "book"}}aria-current="page"{{end}}>Books</a>
-		<a href="/shelf?kind=film" {{if eq .KindFilter "film"}}aria-current="page"{{end}}>Films</a>
-		<a href="/shelf?kind=podcast" {{if eq .KindFilter "podcast"}}aria-current="page"{{end}}>Podcasts</a>
-		<a href="/shelf?kind=project" {{if eq .KindFilter "project"}}aria-current="page"{{end}}>Projects</a>
+		{{range .ShelfKinds}}<a href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}} <span class="filter-count">{{.Count}}</span></a>{{end}}
 	</nav>
 	<a class="quiet-link" href="/now">What’s current</a>
+</div>
+<div class="shelf-controls">
+	<nav class="shelf-statuses" aria-label="Filter by status">
+		{{range .ShelfStatuses}}<a href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}} <span class="filter-count">{{.Count}}</span></a>{{end}}
+	</nav>
+	<form action="/shelf" method="get" class="shelf-sort">
+		{{if .KindFilter}}<input type="hidden" name="kind" value="{{.KindFilter}}">{{end}}
+		{{if .StatusFilter}}<input type="hidden" name="status" value="{{.StatusFilter}}">{{end}}
+		<label for="shelf-sort">Sort by</label>
+		<select id="shelf-sort" name="sort">
+			<option value="" {{if not .SortFilter}}selected{{end}}>Recently updated</option>
+			<option value="rated" {{if eq .SortFilter "rated"}}selected{{end}}>Highest rated</option>
+			<option value="finished" {{if eq .SortFilter "finished"}}selected{{end}}>Recently finished</option>
+		</select>
+		<button class="button" type="submit">Apply</button>
+	</form>
 </div>
 {{if .LibraryItems}}
 <div class="shelf-grid">{{range .LibraryItems}}{{template "libraryCard" .}}{{end}}</div>
 {{else}}
-<p class="empty-shelf">{{if gt .CurrentPage 1}}No entries on this page.{{else if .KindFilter}}No entries in this category yet.{{else}}<span aria-hidden="true">📚</span> There’s room for the first good find.{{end}}</p>
+<p class="empty-shelf">{{if gt .CurrentPage 1}}No entries on this page.{{else if or .KindFilter .StatusFilter}}No entries in this category yet.{{else}}<span aria-hidden="true">📚</span> There’s room for the first good find.{{end}}</p>
 {{end}}
 {{template "pagination" .}}
 {{end}}

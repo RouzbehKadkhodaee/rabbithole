@@ -53,6 +53,16 @@ try {
     await page.setInputFiles('#file-image', '/tmp/genimg/gradient.png');
     await page.waitForSelector('#editor figure.media img');
     await page.waitForFunction(() => !document.querySelector('#editor [data-uploading]'));
+    await page.evaluate(()=>{
+      const figure=Ed.editor.querySelector('figure.media');
+      const copy=figure.cloneNode(true);
+      copy.querySelector('img').alt='Second gallery image';
+      const gallery=document.createElement('div');
+      gallery.className='gallery';
+      figure.replaceWith(gallery);
+      gallery.append(figure,copy);
+      Ed.changed();
+    });
     await page.click('#preview-btn');
     await page.waitForSelector('#preview-surface:not([hidden])');
     assert((await page.locator('#pv-intro').innerText()).includes('optional opening'), 'preview introduction missing');
@@ -143,12 +153,21 @@ try {
   });
 
   await step('image enlargement supports Escape and restores keyboard focus', async () => {
-    const image=publicPage.locator('.image-zoom');
+    const image=publicPage.locator('.image-zoom').first();
     await image.click();
     assert(await publicPage.locator('.image-viewer').isVisible());
+    await publicPage.keyboard.press('ArrowRight');
+    assert(await publicPage.locator('.viewer-media img').getAttribute('alt')==='Second gallery image','next image did not open');
+    await publicPage.getByRole('button',{name:'Previous'}).click();
+    assert((await publicPage.locator('.viewer-navigation').innerText()).includes('1 of 2'),'previous image did not open');
     await publicPage.keyboard.press('Escape');
     await publicPage.waitForFunction(()=>!document.querySelector('.image-viewer').open);
     assert(await image.evaluate(el=>el===document.activeElement),'focus was not restored');
+  });
+
+  await step('copy link shares the canonical post URL', async () => {
+    await publicPage.locator('#copy-post-link').click();
+    assert(await publicPage.evaluate(async()=>new URL(await navigator.clipboard.readText()).pathname)===postURL,'incorrect copied link');
   });
 
   await step('mobile contents collapse and all reader pages fit narrow screens', async () => {
@@ -177,12 +196,17 @@ try {
     await publicPage.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
     await publicPage.goto(BASE+postURL);
     await publicPage.locator('#theme-toggle').click();
+    await publicPage.locator('#theme-toggle').click();
     assert(await publicPage.evaluate(()=>document.documentElement.dataset.theme)==='dark','theme did not change');
     assert(await publicPage.evaluate(()=>getComputedStyle(document.body).backgroundColor)==='rgb(22, 21, 19)','dark background missing');
     assert(await publicPage.locator('.article-sidebar').isVisible());
     await publicPage.screenshot({path:'/tmp/blog-reading-dark.png',fullPage:false});
     await publicPage.locator('.article-sidebar a').filter({hasText:'Keep the details useful'}).click();
     await publicPage.waitForFunction(()=>document.getElementById('reading-progress').value>0);
+    await publicPage.locator('#theme-toggle').click();
+    assert(await publicPage.evaluate(()=>!document.documentElement.hasAttribute('data-theme')&&!localStorage.getItem('theme')),'System reset did not clear override');
+    await publicPage.emulateMedia({colorScheme:'dark'});
+    assert(await publicPage.evaluate(()=>getComputedStyle(document.body).backgroundColor)==='rgb(22, 21, 19)','System did not follow OS');
   });
 
   await step('reading and table of contents also work with JavaScript disabled', async () => {

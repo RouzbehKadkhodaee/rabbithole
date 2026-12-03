@@ -1,13 +1,11 @@
 package main
 
 import (
-	"bytes"
-	"encoding/xml"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"lets.go/internal/markdown"
 	"lets.go/internal/models"
@@ -100,6 +98,9 @@ func (app *application) postView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Post = post
+	if pub := post.EffectivePublishedAt(); pub.Valid {
+		data.ShowPostUpdated = post.Updated.Sub(pub.Time) >= 24*time.Hour
+	}
 	data.Post.ReadingTime = rendered.Minutes
 	data.Content = rendered.HTML
 	data.Headings = rendered.Headings
@@ -161,23 +162,16 @@ func (app *application) tagView(w http.ResponseWriter, r *http.Request) {
 func (app *application) search(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	page := pageFromQuery(r)
-
-	var posts []models.Post
-	var total int
-	var err error
-	if q != "" {
-		posts, total, err = app.posts.Search(q, page, postsPerPage)
-		if err != nil {
-			app.serverError(w, r, err)
-			return
-		}
-		app.decorate(posts)
+	hits, total, err := app.posts.Search(r.Context(), q, page, postsPerPage)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
 	}
 
 	data := app.newTemplateData(r)
 	data.Query = q
 	data.SearchCount = total
-	data.Posts = posts
+	data.SearchHits = hits
 	data.CurrentPage = page
 	data.TotalPages = totalPages(total, postsPerPage)
 
@@ -240,85 +234,5 @@ func (app *application) favicon(w http.ResponseWriter, r *http.Request) {
 func (app *application) robotsTxt(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	var b strings.Builder
-	b.WriteString("User-agent: *\nAllow: /\nDisallow: /admin\n")
-	if base := app.baseURL(r); base != "" {
-		fmt.Fprintf(&b, "Sitemap: %s/sitemap.xml\n", base)
-	}
-	w.Write([]byte(b.String()))
-}
-
-func (app *application) baseURL(r *http.Request) string {
-	if app.siteURL != "" {
-		return app.siteURL
-	}
-	if r.Host == "" {
-		return ""
-	}
-	scheme := "http"
-	if r.TLS != nil || app.secureCookies || (app.trustProxy && r.Header.Get("X-Forwarded-Proto") == "https") {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host
-}
-
-type sitemapURLSet struct {
-	XMLName xml.Name     `xml:"urlset"`
-	Xmlns   string       `xml:"xmlns,attr"`
-	URLs    []sitemapURL `xml:"url"`
-}
-
-type sitemapURL struct {
-	Loc     string `xml:"loc"`
-	LastMod string `xml:"lastmod,omitempty"`
-}
-
-func (app *application) sitemapXML(w http.ResponseWriter, r *http.Request) {
-	posts, err := app.posts.PublishedForSitemap(500)
-	if err != nil {
-		app.serverError(w, r, err)
-		return
-	}
-	tags, err := app.posts.AllTags()
-	if err != nil {
-		app.serverError(w, r, err)
-		return
-	}
-
-	base := app.baseURL(r)
-	urls := []sitemapURL{
-		{Loc: base + "/"},
-		{Loc: base + "/posts"},
-		{Loc: base + "/about"},
-		{Loc: base + "/now"},
-		{Loc: base + "/shelf"},
-		{Loc: base + "/tags"},
-	}
-	for _, p := range posts {
-		urls = append(urls, sitemapURL{
-			Loc:     base + "/post/" + p.Slug,
-			LastMod: p.Updated.UTC().Format("2006-01-02"),
-		})
-	}
-	for _, t := range tags {
-		urls = append(urls, sitemapURL{
-			Loc: base + "/tag/" + t.Slug,
-		})
-	}
-
-	doc := sitemapURLSet{
-		Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9",
-		URLs:  urls,
-	}
-
-	var buf bytes.Buffer
-	buf.WriteString(xml.Header)
-	if err := xml.NewEncoder(&buf).Encode(doc); err != nil {
-		app.serverError(w, r, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=600")
-	w.Write(buf.Bytes())
+	io.WriteString(w, "User-agent: *\nAllow: /\nDisallow: /admin\n")
 }

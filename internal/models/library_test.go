@@ -102,3 +102,56 @@ func TestLibraryNowAndValidation(t *testing.T) {
 		t.Fatal("accepted long title")
 	}
 }
+
+func TestShelfSortingAndPublicCounts(t *testing.T) {
+	m := &LibraryModel{DB: openTestDB(t)}
+	add := func(title string, rating float64, finishedDays int, public bool) int {
+		t.Helper()
+		i := LibraryItem{
+			Kind: "film", Title: title, Status: "finished", Unit: "percent", Progress: 100, Total: 100, Public: public,
+			Rating:     sql.NullFloat64{Float64: rating, Valid: true},
+			FinishedAt: sql.NullTime{Time: time.Now().UTC().AddDate(0, 0, finishedDays), Valid: true},
+		}
+		id, err := m.SaveItem(i, "", true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = m.Delete(id) })
+		return id
+	}
+	high := add("Shelf rated fixture", 4, -3, true)
+	recent := add("Shelf recent fixture", 2, -1, true)
+	private := add("Shelf private fixture", 5, 0, false)
+	for order, first := range map[string]int{"rated": high, "finished": recent} {
+		items, _, err := m.List(true, "film", "finished", order, 1, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int
+		for _, item := range items {
+			if item.ID == private {
+				t.Fatal("private film appeared in public shelf")
+			}
+			if item.ID == high || item.ID == recent {
+				ids = append(ids, item.ID)
+			}
+		}
+		if len(ids) != 2 || ids[0] != first {
+			t.Fatalf("sort %s returned fixture IDs %v", order, ids)
+		}
+	}
+	counts, err := m.ShelfCounts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, total, err := m.List(true, "film", "finished", "", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, count := range counts {
+		if count.Kind == "film" && count.Status == "finished" && count.Count == total && total >= 2 {
+			return
+		}
+	}
+	t.Fatalf("no public film count matching %d in %v", total, counts)
+}

@@ -94,11 +94,11 @@ func TestCSPBuilder(t *testing.T) {
 	}
 }
 
-func TestPublicEndpointsAndSitemap(t *testing.T) {
+func TestPublicEndpoints(t *testing.T) {
 	app, _ := newTestApp(t)
 	h := app.routes()
 
-	id, err := app.posts.Insert("Public Test Post", "<p>Body for the public pages and sitemap.</p>", models.StatusPublished, "go", "")
+	id, err := app.posts.Insert("Public Test Post", "<p>Body for the public pages.</p>", models.StatusPublished, "go", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,8 +114,8 @@ func TestPublicEndpointsAndSitemap(t *testing.T) {
 		{"/robots.txt", http.StatusOK, "Disallow: /admin"},
 		{"/feed.xml", http.StatusNotFound, "Page not found"},
 		{"/rss.xml", http.StatusNotFound, "Page not found"},
-		{"/sitemap.xml", http.StatusOK, "/post/public-test-post"},
-		{"/search?q=Public", http.StatusOK, "Public Test Post"},
+		{"/sitemap.xml", http.StatusNotFound, "Page not found"},
+		{"/search?q=Public", http.StatusOK, "<mark>Public</mark> Test Post"},
 		{"/favicon.ico", http.StatusNoContent, ""},
 		{"/no-such-page-xyz", http.StatusNotFound, "Page not found"},
 	} {
@@ -134,6 +134,21 @@ func TestPublicEndpointsAndSitemap(t *testing.T) {
 		if len(rr.Result().Cookies()) > 0 {
 			t.Errorf("GET %s set cookies for anonymous visitor!", tc.path)
 		}
+	}
+	r := httptest.NewRequest(http.MethodGet, "/post/public-test-post", nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, r)
+	if strings.Contains(rr.Body.String(), "Updated <time") {
+		t.Fatal("a newly published post shows an update date")
+	}
+	old := sql.NullTime{Time: time.Now().UTC().Add(-48 * time.Hour), Valid: true}
+	if err := app.posts.SetPublishAt(id, old); err != nil {
+		t.Fatal(err)
+	}
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/post/public-test-post", nil))
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "Updated <time") {
+		t.Fatal("a post updated more than a day after publication lacks an update date")
 	}
 }
 

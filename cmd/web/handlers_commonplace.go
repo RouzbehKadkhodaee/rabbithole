@@ -92,23 +92,77 @@ func validKind(kind string) string {
 	}
 	return ""
 }
+func shelfURL(kind, status, order string) string {
+	query := url.Values{}
+	for key, value := range map[string]string{"kind": kind, "status": status, "sort": order} {
+		if value != "" {
+			query.Set(key, value)
+		}
+	}
+	if encoded := query.Encode(); encoded != "" {
+		return "/shelf?" + encoded
+	}
+	return "/shelf"
+}
+
+type shelfFilter struct {
+	Label, URL string
+	Count      int
+	Active     bool
+}
+
 func (app *application) shelf(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	page := pageFromQuery(r)
-	kind := validKind(r.URL.Query().Get("kind"))
-	items, total, err := app.library.List(true, kind, page, 12)
+	query := r.URL.Query()
+	kind := validKind(query.Get("kind"))
+	status, order := query.Get("status"), query.Get("sort")
+	switch status {
+	case "active", "finished", "paused", "abandoned":
+	default:
+		status = ""
+	}
+	switch order {
+	case "rated", "finished":
+	default:
+		order = ""
+	}
+	items, total, err := app.library.List(true, kind, status, order, page, 12)
 	if err != nil {
 		app.serverError(w, r, err)
 		return
+	}
+	counts, err := app.library.ShelfCounts()
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	byKind, byStatus := map[string]int{}, map[string]int{}
+	for _, count := range counts {
+		if status == "" || status == count.Status {
+			byKind[count.Kind] += count.Count
+			byKind[""] += count.Count
+		}
+		if kind == "" || kind == count.Kind {
+			byStatus[count.Status] += count.Count
+			byStatus[""] += count.Count
+		}
 	}
 	app.localItems(items)
 	data := app.newTemplateData(r)
 	data.LibraryItems = items
 	data.CurrentPage = page
 	data.TotalPages = totalPages(total, 12)
-	data.KindFilter = kind
+	data.KindFilter, data.StatusFilter, data.SortFilter = kind, status, order
+	for _, filter := range []struct{ key, label string }{{"", "Everything"}, {"book", "Books"}, {"film", "Films"}, {"podcast", "Podcasts"}, {"project", "Projects"}} {
+		data.ShelfKinds = append(data.ShelfKinds, shelfFilter{filter.label, shelfURL(filter.key, status, order), byKind[filter.key], kind == filter.key})
+	}
+	for _, filter := range []struct{ key, label string }{{"", "All statuses"}, {"active", "In progress"}, {"finished", "Finished"}, {"paused", "On hold"}, {"abandoned", "Set aside"}} {
+		data.ShelfStatuses = append(data.ShelfStatuses, shelfFilter{filter.label, shelfURL(kind, filter.key, order), byStatus[filter.key], status == filter.key})
+	}
 	app.render(w, r, http.StatusOK, "shelf.tmpl", data)
 }
+
 func (app *application) shelfItem(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id, err := strconv.Atoi(r.PathValue("id"))
@@ -273,7 +327,7 @@ func (app *application) librarySave(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/admin/now?item=%d", id), http.StatusSeeOther)
 }
 func (app *application) adminNow(w http.ResponseWriter, r *http.Request) {
-	items, _, err := app.library.List(false, "", 1, 500)
+	items, _, err := app.library.List(false, "", "", "", 1, 500)
 	if err != nil {
 		app.serverError(w, r, err)
 		return

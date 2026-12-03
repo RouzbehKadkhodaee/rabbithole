@@ -1,53 +1,58 @@
-// Progressive dark/light theme toggle: applies stored preference before
-// first paint (sync in <head>) and wires a header toggle button.
+// Apply the preference before first paint. With no override, CSS follows the OS.
 (function () {
 	"use strict";
 
 	var root = document.documentElement;
-	var stored = null;
-	try { stored = localStorage.getItem("theme"); } catch (e) { /* ignore */ }
-	if (stored === "light" || stored === "dark") {
-		root.setAttribute("data-theme", stored);
+	var modes = ["system", "light", "dark"];
+	var mode = "system";
+	try {
+		var stored = localStorage.getItem("theme");
+		if (modes.includes(stored)) mode = stored;
+	} catch (error) { /* Keep system preference if storage is unavailable. */ }
+
+	function applyMode() {
+		if (mode === "system") root.removeAttribute("data-theme");
+		else root.setAttribute("data-theme", mode);
 	}
 
-	function currentTheme() {
-		var explicit = root.getAttribute("data-theme");
-		if (explicit === "light" || explicit === "dark") return explicit;
-		return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+	function iconSVG() {
+		var paths = {
+			system: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+			light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+			dark: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'
+		};
+		return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + paths[mode] + '</svg>';
 	}
 
-	function iconSVG(theme) {
-		if (theme === "dark") {
-			return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
-		}
-		return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+	function nextMode() { return modes[(modes.indexOf(mode) + 1) % modes.length]; }
+
+	function syncButton(button) {
+		var label = "Theme: " + mode + ". Switch to " + nextMode();
+		button.innerHTML = iconSVG();
+		button.setAttribute("aria-label", label);
+		button.title = label;
 	}
 
-	function syncButton(btn) {
-		var cur = currentTheme();
-		var next = cur === "dark" ? "light" : "dark";
-		btn.innerHTML = iconSVG(cur);
-		btn.setAttribute("aria-label", "Switch to " + next + " mode");
-		btn.setAttribute("title", "Switch to " + next + " mode");
-	}
-
+	applyMode();
 	document.addEventListener("DOMContentLoaded", function () {
 		var nav = document.querySelector(".site-header .nav-links");
 		if (!nav) return;
+		var button = document.createElement("button");
+		button.type = "button";
+		button.className = "theme-toggle";
+		button.id = "theme-toggle";
+		syncButton(button);
 
-		var btn = document.createElement("button");
-		btn.type = "button";
-		btn.className = "theme-toggle";
-		btn.id = "theme-toggle";
-		syncButton(btn);
-
-		btn.addEventListener("click", function () {
-			var next = currentTheme() === "dark" ? "light" : "dark";
-			root.setAttribute("data-theme", next);
-			try { localStorage.setItem("theme", next); } catch (e) { /* ignore */ }
-			syncButton(btn);
+		button.addEventListener("click", function () {
+			mode = nextMode();
+			applyMode();
+			try {
+				if (mode === "system") localStorage.removeItem("theme");
+				else localStorage.setItem("theme", mode);
+			} catch (error) { /* Use the new preference for this page. */ }
+			syncButton(button);
 		});
 
-		nav.appendChild(btn);
+		nav.appendChild(button);
 	});
 })();

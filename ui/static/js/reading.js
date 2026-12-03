@@ -97,39 +97,108 @@
 		tools.append(language, copy); pre.before(block); block.append(tools, pre);
 	});
 
+	var copyLink = document.getElementById("copy-post-link");
+	if (copyLink) {
+		var share = copyLink.parentElement;
+		var copyStatus = share.querySelector('[role="status"]');
+		var linkField = share.querySelector("input");
+		share.hidden = false;
+		copyLink.addEventListener("click", async function () {
+			var canonical = document.querySelector('link[rel="canonical"]');
+			var url = new URL(canonical ? canonical.href : location.href);
+			url.hash = "";
+			try {
+				await navigator.clipboard.writeText(url.href);
+				linkField.hidden = true;
+				copyStatus.textContent = "Link copied.";
+			} catch (error) {
+				linkField.value = url.href;
+				linkField.hidden = false;
+				linkField.select();
+				copyStatus.textContent = "Copy the selected link.";
+			}
+		});
+	}
+
 	if (typeof HTMLDialogElement === "undefined") return;
+	var images = Array.from(body.querySelectorAll("img")).filter(function (image) {
+		return !(image.closest("picture") || image).closest("a,button");
+	});
+	if (!images.length) return;
+
+	function viewerButton(label, className) {
+		var button = document.createElement("button");
+		button.type = "button";
+		button.className = className;
+		button.textContent = label;
+		return button;
+	}
+
 	var viewer = document.createElement("dialog");
 	viewer.className = "image-viewer";
 	viewer.setAttribute("aria-label", "Image preview");
-	var close = document.createElement("button");
-	close.type = "button"; close.className = "viewer-close"; close.textContent = "Close ×";
+	var close = viewerButton("Close ×", "viewer-close");
 	var enlarged = document.createElement("img");
+	var mediaButton = viewerButton("", "viewer-media");
+	mediaButton.appendChild(enlarged);
 	var caption = document.createElement("p");
 	caption.className = "viewer-caption";
-	viewer.append(close, enlarged, caption); document.body.appendChild(viewer);
+	var navigation = document.createElement("div");
+	navigation.className = "viewer-navigation";
+	navigation.hidden = images.length < 2;
+	var previous = viewerButton("← Previous", "button");
+	var next = viewerButton("Next →", "button");
+	var counter = document.createElement("span");
+	counter.setAttribute("role", "status");
+	navigation.append(previous, counter, next);
+	viewer.append(close, mediaButton, caption, navigation);
+	document.body.appendChild(viewer);
+
 	var opener = null;
+	var current = 0;
+	function show(index) {
+		current = (index + images.length) % images.length;
+		var image = images[current];
+		enlarged.src = image.src;
+		enlarged.alt = image.alt;
+		var action = images.length > 1 ? "Next image" : "Close image preview";
+		mediaButton.setAttribute("aria-label", image.alt ? image.alt + ". " + action : action);
+		var figure = image.closest("figure");
+		var description = figure && figure.querySelector("figcaption");
+		caption.textContent = description ? description.textContent : image.alt;
+		caption.hidden = !caption.textContent;
+		counter.textContent = (current + 1) + " of " + images.length;
+	}
 	close.addEventListener("click", function () { viewer.close(); });
+	previous.addEventListener("click", function () { show(current - 1); });
+	next.addEventListener("click", function () { show(current + 1); });
+	mediaButton.addEventListener("click", function () {
+		if (images.length > 1) show(current + 1);
+		else viewer.close();
+	});
+	viewer.addEventListener("keydown", function (event) {
+		if (images.length < 2 || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+		event.preventDefault();
+		show(current + (event.key === "ArrowRight" ? 1 : -1));
+	});
 	viewer.addEventListener("click", function (event) { if (event.target === viewer) viewer.close(); });
 	viewer.addEventListener("close", function () {
 		document.documentElement.classList.remove("has-image-viewer");
 		enlarged.removeAttribute("src");
 		if (opener) opener.focus({preventScroll:true});
 	});
-	body.querySelectorAll("img").forEach(function (image) {
+	images.forEach(function (image, index) {
 		var media = image.closest("picture") || image;
-		if (media.closest("a,button")) return;
-		var button = document.createElement("button");
-		button.type = "button"; button.className = "image-zoom";
+		var button = viewerButton("", "image-zoom");
 		button.setAttribute("aria-haspopup", "dialog");
 		button.setAttribute("aria-label", image.alt ? "Enlarge image: " + image.alt : "Enlarge image");
-		media.before(button); button.appendChild(media);
+		media.before(button);
+		button.appendChild(media);
 		button.addEventListener("click", function () {
-			opener = button; enlarged.src = image.src; enlarged.alt = image.alt;
-			var figure = image.closest("figure");
-			var description = figure && figure.querySelector("figcaption");
-			caption.textContent = description ? description.textContent : image.alt;
-			caption.hidden = !caption.textContent;
-			viewer.showModal(); close.focus();
+			opener = button;
+			show(index);
+			viewer.showModal();
+			close.focus();
 			document.documentElement.classList.add("has-image-viewer");
 		});
 	});

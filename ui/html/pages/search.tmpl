@@ -3,15 +3,26 @@
 {{define "main"}}
 	<h1>Search</h1>
 	<form action="/search" method="GET" class="search-form" role="search">
-		<input type="search" name="q" value="{{.Query}}" placeholder="Search post titles…" aria-label="Search posts" dir="auto" autofocus>
+		<input type="search" name="q" value="{{.Query}}" placeholder="Search posts and tags…" maxlength="160" aria-label="Search posts" dir="auto" autofocus>
 		<button type="submit" class="button primary" aria-label="Search posts">{{template "searchIcon" .}}</button>
 	</form>
 
-	<p class="field-help">Searches titles only. Every word must match; word order doesn’t matter.</p>
-
 	{{if .Query}}
-		<p class="search-summary">{{.SearchCount}} {{if eq .SearchCount 1}}result{{else}}results{{end}} for “{{.Query}}”</p>
-		{{if .Posts}}{{template "postList" .}}{{else}}<p class="empty">No matching titles. Try fewer words or a different phrase.</p>{{end}}
+		<p class="search-summary">{{.SearchCount}} {{if eq .SearchCount 1}}result{{else}}results{{end}} for <q dir="auto">{{.Query}}</q></p>
+		{{if .SearchHits}}
+		<div class="post-list search-results">
+			{{range .SearchHits}}
+			<article class="post-card">
+				<h2 dir="auto"><a href="/post/{{.Slug}}">{{template "searchParts" .Title}}</a></h2>
+				{{if .Snippet}}<p class="excerpt" dir="auto">{{if .SnippetSource}}{{.SnippetSource}} · {{end}}{{template "searchParts" .Snippet}}</p>{{end}}
+			</article>
+			{{end}}
+		</div>
+		{{else}}<p class="empty">No matches. Try fewer words or a different phrase.</p>{{end}}
 		{{template "pagination" .}}
+	{{else}}
+		<p class="field-help">Search titles, introductions, post text, and tags. All words must match.</p>
 	{{end}}
 {{end}}
+
+{{define "searchParts"}}{{range .}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}

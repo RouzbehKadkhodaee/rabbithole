@@ -6,9 +6,9 @@ models and reusable packages, `ui/` for embedded templates and assets.
 
 Public pages are server-rendered HTML with automatic light/dark theme support
 (`prefers-color-scheme` plus a tiny progressive-enhancement `theme.js` toggle
-with zero inline JavaScript), full RTL/Persian typography, a sitemap, and
-title search. The admin has a Notion-style block editor written in vanilla
-JS (no build step, no framework).
+with zero inline JavaScript), full RTL/Persian typography and
+search across published posts. The admin has a Notion-style block editor
+written in vanilla JS (no build step, no framework).
 
 ## Request and publishing workflow
 
@@ -28,7 +28,7 @@ Editing an already published post uploads new files to R2 on explicit Save.
 
 Templates and static assets are embedded in the Go binary. Shared template
 partials are parsed once at startup and cloned for each page; rebuild the binary
-after editing templates or assets. Navigation links and the sitemap query post
+after editing templates or assets. Adjacent and related post links query
 metadata without loading full bodies.
 
 ## Run
@@ -57,7 +57,7 @@ directory (real environment variables win).
 | `ADMIN_PASSWORD`       | Admin password (used if no bcrypt hash is set)                        |
 | `ADMIN_PASSWORD_HASH`  | Optional bcrypt hash of the admin password                            |
 | `SITE_NAME`            | Title shown in the header (default "My Blog")                         |
-| `SITE_URL`             | Canonical origin, e.g. `https://example.com` (canonical, OG, sitemap) |
+| `SITE_URL`             | Canonical origin, e.g. `https://example.com` (canonical and OG links) |
 | `SITE_DESCRIPTION`     | Default meta description                  |
 | `COOKIE_SECURE`        | `true` behind an HTTPS reverse proxy; automatically enabled with direct TLS |
 | `TLS_CERT_FILE`        | PEM certificate chain path for direct HTTPS; requires `TLS_KEY_FILE` |
@@ -330,14 +330,9 @@ It is used only to attribute and link the listening card to Spotify.
 
 ## Search
 
-Search matches titles only, requiring every query term to occur in the title
-(in any order, case-insensitively). It supports short and partial words, Persian
-half-spaces, and common Arabic/Persian letter variants. `%`, `_`, and `=` are
-literal characters, not wildcard commands. Bodies, HTML markup, introductions,
-and tags do not affect results; draft, archived, and future posts stay hidden.
-No fallback broadens a query when it has no matches. No database migration is
-needed for this change. The existing full-text index is no longer queried.
+Search requires all terms to appear across the title, introduction, visible
+post text, or tags. Results favor title and tag matches and show highlighted
+excerpts. Use `/` or `Ctrl/Cmd+K` outside text fields to open search. Search
+reads the public post collection, with no new index migration required.
 
-RSS feeds and Plausible Analytics have been removed, including their public
-links, routes, script, and environment settings. `/feed.xml` and `/rss.xml`
-now return 404. The sitemap remains available.
+The site does not serve RSS or a sitemap. Old feed and sitemap URLs return 404.

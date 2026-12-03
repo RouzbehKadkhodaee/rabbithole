@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -80,7 +81,7 @@ func TestPostModelLifecycleSearchScheduleAndRelated(t *testing.T) {
 	}
 
 	// Search should find id1 and not id3.
-	found, total, err := m.Search("Concurrency", 1, 10)
+	found, total, err := m.Search(context.Background(), "Concurrency", 1, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,22 +105,6 @@ func TestPostModelLifecycleSearchScheduleAndRelated(t *testing.T) {
 	}
 	if !hasID2 || hasID3 {
 		t.Fatalf("Related wrong: hasID2=%v hasID3=%v", hasID2, hasID3)
-	}
-
-	// Sitemap metadata excludes scheduled posts and never loads full bodies.
-	entries, err := m.PublishedForSitemap(500)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[int]bool{}
-	for _, entry := range entries {
-		seen[entry.ID] = true
-		if entry.Body != "" || entry.Updated.IsZero() || entry.Slug == "" {
-			t.Fatalf("invalid sitemap metadata: %+v", entry)
-		}
-	}
-	if !seen[id1] || !seen[id2] || seen[id3] {
-		t.Fatalf("sitemap visibility incorrect: %v", seen)
 	}
 
 	// PrevNext between id1 and id2.
@@ -167,8 +152,8 @@ func TestPostIntroductionRoundTrip(t *testing.T) {
 	if err != nil || published.Intro != post.Intro {
 		t.Fatalf("published=%+v error=%v", published, err)
 	}
-	if found, total, err := m.Search("مقدمه", 1, 10); err != nil || total != 0 || len(found) != 0 {
-		t.Fatalf("intro-only term should not match: posts=%+v total=%d err=%v", found, total, err)
+	if found, total, err := m.Search(context.Background(), "مقدمه", 1, 10); err != nil || total != 1 || len(found) != 1 || found[0].ID != id {
+		t.Fatalf("intro-only term should match: posts=%+v total=%d err=%v", found, total, err)
 	}
 	if err := m.Update(id, post.Title, post.Body, "writing", "Updated introduction."); err != nil {
 		t.Fatal(err)
@@ -182,7 +167,7 @@ func TestPostIntroductionRoundTrip(t *testing.T) {
 	}
 }
 
-func TestTitleSearchPrecisionAndPagination(t *testing.T) {
+func TestSearchPrecisionAndPagination(t *testing.T) {
 	m := &PostModel{DB: openTestDB(t)}
 	add := func(title, body, intro, status string) int {
 		t.Helper()
@@ -193,7 +178,7 @@ func TestTitleSearchPrecisionAndPagination(t *testing.T) {
 		t.Cleanup(func() { _ = m.Delete(id) })
 		return id
 	}
-	first := add("Nebula Concurrency in Go", "<p>bodyneedle should not match.</p>", "introneedle should not match.", StatusPublished)
+	first := add("Nebula Concurrency in Go", "<p>a <strong>bodyneedle</strong> inside an article.</p>", "an introneedle in the introduction.", StatusPublished)
 	second := add("Nebula Go Services", "<p>Another post.</p>", "", StatusPublished)
 	persian := add("Nebula کتاب‌های پزشكي", "", "", StatusPublished)
 	literal := add("Nebula 100% a_b x=y", "", "", StatusPublished)
@@ -210,7 +195,7 @@ func TestTitleSearchPrecisionAndPagination(t *testing.T) {
 		{"NEBULA go", []int{first, second}},
 		{"Go Nebula concurrency", []int{first}},
 		{"Nebula Go nonexistent", nil},
-		{"bodyneedle", nil}, {"introneedle", nil}, {"<p>", nil},
+		{"bodyneedle", []int{first}}, {"introneedle", []int{first}}, {"bodyneedle concurrency introneedle", []int{first}}, {"<p>", nil},
 		{"Nebula private", nil}, {" \t\n ", nil},
 		{"Nebula کتابهاي پزشکی", []int{persian}},
 		{"Nebula کتاب‌های پزشكي", []int{persian}},
@@ -218,7 +203,7 @@ func TestTitleSearchPrecisionAndPagination(t *testing.T) {
 		{"' OR 1=1 --", nil},
 	} {
 		t.Run(tc.q, func(t *testing.T) {
-			posts, total, err := m.Search(tc.q, 1, 10)
+			posts, total, err := m.Search(context.Background(), tc.q, 1, 10)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -236,11 +221,11 @@ func TestTitleSearchPrecisionAndPagination(t *testing.T) {
 			}
 		})
 	}
-	page1, total, err := m.Search("Nebula Go", 1, 1)
+	page1, total, err := m.Search(context.Background(), "Nebula Go", 1, 1)
 	if err != nil || total != 2 || len(page1) != 1 {
 		t.Fatalf("first page: %+v %d %v", page1, total, err)
 	}
-	page2, total, err := m.Search("Nebula Go", 2, 1)
+	page2, total, err := m.Search(context.Background(), "Nebula Go", 2, 1)
 	if err != nil || total != 2 || len(page2) != 1 || page1[0].ID == page2[0].ID {
 		t.Fatalf("second page: %+v %d %v", page2, total, err)
 	}

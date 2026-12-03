@@ -155,7 +155,7 @@ func (m *LibraryModel) Now(since time.Time) ([]LibraryItem, error) {
 	return m.query(`SELECT `+libraryColumns+` FROM library_items i WHERE i.public=1 AND
  (i.status='active' OR (i.kind='film' AND i.status='finished' AND i.finished_at>=?)) ORDER BY i.updated DESC,i.id DESC LIMIT 100`, since)
 }
-func (m *LibraryModel) List(publicOnly bool, kind string, page, perPage int) ([]LibraryItem, int, error) {
+func (m *LibraryModel) List(publicOnly bool, kind, status, sort string, page, perPage int) ([]LibraryItem, int, error) {
 	where := " WHERE 1=1"
 	args := []any{}
 	if publicOnly {
@@ -165,13 +165,47 @@ func (m *LibraryModel) List(publicOnly bool, kind string, page, perPage int) ([]
 		where += " AND i.kind=?"
 		args = append(args, kind)
 	}
+	if status != "" {
+		where += " AND i.status=?"
+		args = append(args, status)
+	}
+	order := "i.updated DESC,i.id DESC"
+	switch sort {
+	case "rated":
+		order = "i.rating DESC," + order
+	case "finished":
+		order = "i.finished_at DESC," + order
+	}
 	var count int
 	if err := m.DB.QueryRow(`SELECT COUNT(*) FROM library_items i`+where, args...).Scan(&count); err != nil {
 		return nil, 0, err
 	}
-	items, err := m.query(`SELECT `+libraryColumns+` FROM library_items i`+where+` ORDER BY i.updated DESC,i.id DESC LIMIT ? OFFSET ?`, append(args, perPage, (page-1)*perPage)...)
+	items, err := m.query(`SELECT `+libraryColumns+` FROM library_items i`+where+` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, perPage, (page-1)*perPage)...)
 	return items, count, err
 }
+
+type ShelfCount struct {
+	Kind, Status string
+	Count        int
+}
+
+func (m *LibraryModel) ShelfCounts() ([]ShelfCount, error) {
+	rows, err := m.DB.Query("SELECT kind,status,COUNT(*) FROM library_items WHERE public=1 GROUP BY kind,status")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var counts []ShelfCount
+	for rows.Next() {
+		var count ShelfCount
+		if err := rows.Scan(&count.Kind, &count.Status, &count.Count); err != nil {
+			return nil, err
+		}
+		counts = append(counts, count)
+	}
+	return counts, rows.Err()
+}
+
 func (m *LibraryModel) Get(id int, publicOnly bool) (LibraryItem, error) {
 	query := `SELECT ` + libraryColumns + ` FROM library_items i WHERE i.id=?`
 	if publicOnly {

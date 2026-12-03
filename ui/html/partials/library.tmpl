@@ -12,7 +12,7 @@
 </article>
 {{end}}
 {{define "itemRating"}}
-{{if .Valid}}<span class="item-rating"><span class="sr-only">Rating </span>{{printf "%.1f" .Float64}}<span class="muted"> / 5</span></span>{{end}}
+{{if .Valid}}<span class="item-rating"><span class="rating-star" aria-hidden="true">★</span> <span class="sr-only">Rating </span>{{printf "%.1f" .Float64}}<span class="muted"> / 5</span></span>{{end}}
 {{end}}
 
 {{define "itemStats"}}

@@ -16,17 +16,32 @@
 	{{template "postList" .}}
 </section>
 
-{{if or .Pages.Bio .PageBody}}
+{{if .PageBody}}
 <section class="welcome-about" aria-labelledby="welcome-bio-title">
 	<h2 id="welcome-bio-title">Behind the words</h2>
 	<div>
-		{{if .Pages.Bio}}<p dir="auto">{{.Pages.Bio}}</p>{{end}}
-		{{if .PageBody}}<div class="article-body welcome-body" dir="auto">{{.PageBody}}</div>{{end}}
+		<div class="article-body welcome-body" dir="auto">{{.PageBody}}</div>
 	</div>
 </section>
 {{end}}
 
 {{if or .ReadingItems .FilmItems .ProjectItems .PodcastItems}}
-<section class="home-current" aria-labelledby="home-current-title"><div class="section-heading"><h2 id="home-current-title">Between the posts</h2><a class="quiet-link" href="/now">What’s current <span aria-hidden="true">↗</span></a></div><div class="home-current-grid">{{if .ReadingItems}}{{with index .ReadingItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">On my nightstand</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{end}}{{if .FilmItems}}{{with index .FilmItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">After the credits</span><strong dir="auto">{{.Title}}</strong><span>{{.StatusLabel}}{{if .Rating.Valid}} · {{printf "%.1f" .Rating.Float64}} / 5{{end}}</span></a>{{end}}{{else if .ProjectItems}}{{with index .ProjectItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">Following a thread</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{else if .PodcastItems}}{{with index .PodcastItems 0}}<a href="/shelf/{{.ID}}" class="home-current-link"><span class="eyebrow">Listening</span><strong dir="auto">{{.Title}}</strong><span>{{.ProgressLabel}}</span></a>{{end}}{{end}}</div></section>
+<section class="home-current" aria-labelledby="home-current-title">
+	<div class="section-heading"><h2 id="home-current-title">Between the posts</h2><a class="quiet-link" href="/now">What’s current <span aria-hidden="true">↗</span></a></div>
+	<div class="home-current-grid">
+		{{if .ReadingItems}}{{template "homeCurrentCard" (index .ReadingItems 0)}}{{end}}
+		{{if .FilmItems}}{{template "homeCurrentCard" (index .FilmItems 0)}}{{end}}
+		{{if .ProjectItems}}{{template "homeCurrentCard" (index .ProjectItems 0)}}{{end}}
+		{{if .PodcastItems}}{{template "homeCurrentCard" (index .PodcastItems 0)}}{{end}}
+	</div>
+</section>
 {{end}}
+{{end}}
+
+{{define "homeCurrentCard"}}
+<a href="/shelf/{{.ID}}" class="home-current-link">
+	<span class="eyebrow">{{.KindLabel}}</span>
+	<strong dir="auto">{{.Title}}</strong>
+	<span>{{.ProgressLabel}}{{if .Rating.Valid}} · {{printf "%.1f" .Rating.Float64}} / 5{{end}}</span>
+</a>
 {{end}}

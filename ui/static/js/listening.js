@@ -4,6 +4,18 @@
 	var card=document.getElementById("listening-card");if(!card)return;
 	var timer=null,controller=null;
 	function safeURL(value,prefix){return typeof value==="string"&&value.indexOf(prefix)===0?value:"";}
+	function paintTime(selector, value, shouldShow) {
+		var line = card.querySelector(selector);
+		var date = value ? new Date(value) : null;
+		line.hidden = !shouldShow || !date || !(date.getUTCFullYear() > 1);
+		if (line.hidden) return;
+		var time = line.querySelector("time");
+		time.dateTime = value;
+		time.textContent = date.toLocaleString("en-GB", {
+			day: "2-digit", month: "short", year: "numeric",
+			hour: "2-digit", minute: "2-digit", timeZone: card.dataset.timezone || "UTC"
+		});
+	}
 	function paint(view){
 		var track=view.track||{},favorites=view.favorites||[];
 		card.hidden=!track.name&&!favorites.length;
@@ -44,7 +56,9 @@
 			li.appendChild(link);
 			list.appendChild(li);
 		});
-		if(view.updated){var time=card.querySelector("time");time.dateTime=view.updated;time.textContent=new Date(view.updated).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:card.dataset.timezone||"UTC"});}
+		paintTime(".listening-updated", view.updated, true);
+		paintTime(".listening-played", view.played_at, !view.playing);
+		card.querySelector(".listening-offline").hidden = true;
 	}
 	function update(){
 		clearTimeout(timer);if(document.hidden)return;
@@ -52,7 +66,13 @@
 		fetch("/api/listening",{signal:controller.signal,headers:{Accept:"application/json"},cache:"no-store"})
 			.then(function(response){if(response.status===204){card.hidden=true;return null;}if(!response.ok)throw new Error("unavailable");return response.json();})
 			.then(function(view){if(view)paint(view);})
-			.catch(function(){card.querySelector("[data-listening-status]").textContent="Last checked";card.querySelector(".listening-dot").classList.remove("is-playing");})
+			.catch(function(error){
+				if (error.name === "AbortError" && document.hidden) return;
+				var label = card.querySelector("[data-listening-status]");
+				if (label.textContent === "Playing now") label.textContent = "Last seen playing";
+				card.querySelector(".listening-dot").classList.remove("is-playing");
+				card.querySelector(".listening-offline").hidden = card.hidden;
+			})
 			.finally(function(){clearTimeout(timeout);if(!document.hidden)timer=setTimeout(update,60000);});
 	}
 	document.addEventListener("visibilitychange",function(){clearTimeout(timer);if(document.hidden&&controller)controller.abort();else update();});

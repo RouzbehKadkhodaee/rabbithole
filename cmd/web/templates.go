@@ -58,11 +58,15 @@ type templateData struct {
 	TagNames    []string
 	MaxPostTags int
 
-	Query        string
-	SearchCount  int
-	CurrentPage  int
-	TotalPages   int
-	StatusFilter string
+	Query                     string
+	SearchCount               int
+	SearchHits                []models.SearchHit
+	CurrentPage               int
+	TotalPages                int
+	StatusFilter              string
+	SortFilter                string
+	ShelfKinds, ShelfStatuses []shelfFilter
+	ShowPostUpdated           bool
 
 	// Media library and security pages
 	MediaItems  []mediaLibraryItem

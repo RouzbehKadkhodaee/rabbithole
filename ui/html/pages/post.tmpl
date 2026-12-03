@@ -22,12 +22,14 @@
 		{{$pub := .Post.EffectivePublishedAt}}
 		<time datetime="{{$pub.Time.Format "2006-01-02"}}">{{humanDate $pub}}</time>
 		<span>{{.Post.ReadingTime}} min read</span>
+		{{if .ShowPostUpdated}}<span>Updated <time datetime="{{.Post.Updated.Format "2006-01-02"}}">{{humanDate .Post.Updated}}</time></span>{{end}}
 	</div>
+		{{if .Post.Tags}}<nav class="post-tags" aria-label="Post tags">{{range .Post.Tags}}<a class="tag" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}</nav>{{end}}
 	</header>
 	{{if ge (len .Headings) 3}}<div class="mobile-contents">{{template "contents" .}}</div>{{end}}
 	<div class="markdown article-body" id="article-body">{{.Content}}</div>
 	<footer class="post-footer">
-		{{if .Post.Tags}}<nav class="post-tags" aria-label="Post topics">{{range .Post.Tags}}<a class="tag" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}</nav>{{end}}
+		<div class="post-share" hidden><button type="button" class="button" id="copy-post-link">Copy link</button><span class="field-help" role="status"></span><input type="url" aria-label="Post link" readonly hidden></div>
 		{{template "authorNote" .}}
 	</footer>
 

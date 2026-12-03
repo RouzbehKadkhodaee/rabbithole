@@ -39,7 +39,6 @@ func (app *application) routes() http.Handler {
 	mux.Handle("GET /tags", dynamic.ThenFunc(app.tagsIndex))
 	mux.Handle("GET /tag/{slug}", dynamic.ThenFunc(app.tagView))
 	mux.Handle("GET /search", dynamic.ThenFunc(app.search))
-	mux.Handle("GET /sitemap.xml", dynamic.ThenFunc(app.sitemapXML))
 	mux.Handle("GET /avatar", dynamic.ThenFunc(app.avatar))
 
 	mux.Handle("GET /admin/login", protected.Append(noStore).ThenFunc(app.adminLogin))

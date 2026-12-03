@@ -394,51 +394,6 @@ func (m *PostModel) AllTagNames() ([]string, error) {
 	return names, rows.Err()
 }
 
-// Search matches every query term against titles only. Body markup and
-// introductions never contribute matches, and LIKE wildcards are literal.
-func (m *PostModel) Search(query string, page, perPage int) ([]Post, int, error) {
-	terms := strings.Fields(normalizeTitleQuery(query))
-	if len(terms) == 0 {
-		return nil, 0, nil
-	}
-	if page < 1 {
-		page = 1
-	}
-	if perPage < 1 {
-		perPage = 10
-	}
-
-	// Normalize common Arabic variants and Persian half-spaces on both sides.
-	const title = "REPLACE(REPLACE(REPLACE(REPLACE(title, 'ي', 'ی'), 'ى', 'ی'), 'ك', 'ک'), '‌', '')"
-	where := publicWhere
-	args := make([]any, 0, len(terms)+2)
-	for _, term := range terms {
-		where += " AND " + title + " LIKE ? ESCAPE '='"
-		args = append(args, "%"+escapeLike(term)+"%")
-	}
-	var total int
-	if err := m.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE "+where, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	if total == 0 {
-		return nil, 0, nil
-	}
-	args = append(args, perPage, (page-1)*perPage)
-	posts, err := m.queryPosts(`SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
- FROM posts WHERE `+where+` ORDER BY COALESCE(publish_at, published_at) DESC, id DESC LIMIT ? OFFSET ?`, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	if err := attachTags(m.DB, posts); err != nil {
-		return nil, 0, err
-	}
-	return posts, total, nil
-}
-
-func normalizeTitleQuery(query string) string {
-	return strings.NewReplacer("ي", "ی", "ى", "ی", "ك", "ک", "‌", "").Replace(query)
-}
-
 // ValidateTags rejects tags that would otherwise be silently omitted on save.
 func ValidateTags(raw string) error {
 	seen := make(map[string]bool)
@@ -456,10 +411,6 @@ func ValidateTags(raw string) error {
 		return fmt.Errorf("a post supports at most %d tags", MaxPostTags)
 	}
 	return nil
-}
-
-func escapeLike(s string) string {
-	return strings.NewReplacer("=", "==", "%", "=%", "_", "=_").Replace(s)
 }
 
 // PrevNext returns the ID, title and slug of the chronologically older
@@ -517,19 +468,6 @@ func (m *PostModel) Related(postID, limit int) ([]Post, error) {
 		GROUP BY p.id, p.title, p.slug, p.updated, p.published_at, p.publish_at
 		ORDER BY COUNT(pt.tag_id) DESC, COALESCE(p.publish_at, p.published_at) DESC, p.id DESC
 		LIMIT ?`, postID, postID, limit)
-}
-
-// PublishedForSitemap returns only metadata needed to build the sitemap.
-func (m *PostModel) PublishedForSitemap(limit int) ([]Post, error) {
-	if limit <= 0 {
-		limit = 500
-	}
-	return m.queryPostSummaries(`
-		SELECT id, title, slug, updated, published_at, publish_at
-		FROM posts
-		WHERE `+publicWhere+`
-		ORDER BY COALESCE(publish_at, published_at) DESC, id DESC
-		LIMIT ?`, limit)
 }
 
 // queryPostSummaries avoids loading post bodies for link-only views.
