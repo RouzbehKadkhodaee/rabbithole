@@ -73,10 +73,10 @@ try {
   await step('image width shows the active preset and updates after resizing', async () => {
     await page.click('#editor figure.media img');
     await page.click('.media-bar [data-do="w-50"]');
-    assert(await page.locator('.media-size').innerText() === '50%', 'missing current size');
+    assert(await page.locator('.media-size').isHidden(), 'duplicate preset width shown');
     assert(await page.locator('[data-do="w-50"]').getAttribute('aria-pressed') === 'true', 'preset is not marked active');
     await page.click('.media-bar [data-do="w-75"]');
-    assert(await page.locator('.media-size').innerText() === '75%', 'size did not update');
+    assert(await page.locator('[data-do="w-75"]').getAttribute('aria-pressed') === 'true', 'size did not update');
     assert(await page.locator('[data-do="w-50"]').getAttribute('aria-pressed') === 'false', 'old preset remains active');
     await page.screenshot({path:'/tmp/blog-editor-improvements-desktop.png', fullPage:true});
   });

@@ -156,7 +156,9 @@ await step('bubble toolbar appears over a selection', async () => {
 await step('text colour palette applies a class (not inline style)', async () => {
   await page.click('.bubble [data-act="color"]');
   await page.waitForSelector('.popover .swatch.c-red');
-  await page.click('.popover .swatch.c-red');
+  const swatch = page.locator('.popover .swatch.c-red');
+  assert(await swatch.evaluate(el=>getComputedStyle(el).color!==getComputedStyle(el.parentElement).color),'text color missing from swatch');
+  await swatch.click();
   const h = await ser(page);
   assert(h.includes('<span class="c-red">'), h);
   assert(!/style=/.test(h), 'inline style leaked: ' + h);
@@ -164,7 +166,9 @@ await step('text colour palette applies a class (not inline style)', async () =>
 await step('highlight palette applies a bg class', async () => {
   await page.click('.editor-toolbar [data-act="highlight"]');
   await page.waitForSelector('.popover .swatch.bg-yellow');
-  await page.click('.popover .swatch.bg-yellow');
+  const swatch = page.locator('.popover .swatch.bg-yellow');
+  assert(await swatch.evaluate(el=>getComputedStyle(el).backgroundColor!==getComputedStyle(el.previousElementSibling).backgroundColor),'highlight swatches have the same background');
+  await swatch.click();
   const h = await ser(page);
   assert(/class="bg-yellow"|bg-yellow/.test(h), h);
 });
@@ -250,6 +254,26 @@ await step('pasting markdown text converts to real blocks', async () => {
   await page.waitForFunction(() => window.Ed.serialize().includes('From markdown'), null, { timeout: 4000 });
   const h = await ser(page);
   assert(h.includes('<h2>From markdown</h2>') && h.includes('<li>alpha</li>') && h.includes('<strong>strong</strong>'), h.slice(-400));
+});
+
+await step('undo restores the text selection and recoloring replaces only the selected color', async () => {
+  await page.evaluate(()=>{
+    Ed.load('<p><span class="c-red"><strong>Before selected after</strong></span></p>');
+    Ed.initHistory();
+    const text=document.querySelector('#editor strong').firstChild;
+    window.getSelection().setBaseAndExtent(text,7,text,15);
+    Ed.saveSel();
+  });
+  await page.click('.editor-toolbar [data-act="highlight"]');
+  await page.click('.popover .swatch.bg-yellow');
+  assert((await ser(page)).includes('bg-yellow'),'highlight not applied');
+  await page.click('.editor-toolbar [data-act="undo"]');
+  assert(await page.evaluate(()=>window.getSelection().toString())==='selected','undo lost the selection');
+  await page.click('.editor-toolbar [data-act="color"]');
+  await page.click('.popover .swatch.c-blue');
+  const colors=await page.locator('#editor p strong').evaluateAll(nodes=>nodes.map(el=>[el.textContent, getComputedStyle(el).color]));
+  assert(colors.length===3&&colors[0][1]===colors[2][1]&&colors[0][1]!==colors[1][1],JSON.stringify(colors));
+  assert((await ser(page)).includes('<span class="c-blue"><strong>selected</strong></span>'),'selected text kept stale color');
 });
 
 console.log('\nResult');

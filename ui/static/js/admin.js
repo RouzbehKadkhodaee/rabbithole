@@ -1,4 +1,4 @@
-// Dashboard script: delete confirmations and avatar upload.
+// Admin action menus, delete confirmations, and avatar upload.
 (function () {
 	"use strict";
 
@@ -6,6 +6,21 @@
 		form.addEventListener("submit", function (e) {
 			if (!window.confirm(form.dataset.confirm)) e.preventDefault();
 		});
+	});
+
+	document.addEventListener("click", function (event) {
+		document.querySelectorAll(".admin-menu[open]").forEach(function (menu) {
+			if (!menu.contains(event.target)) menu.open = false;
+		});
+	});
+
+	document.addEventListener("keydown", function (event) {
+		if (event.key !== "Escape") return;
+		var menu = event.target.closest(".admin-menu[open]");
+		if (menu) {
+			menu.open = false;
+			menu.querySelector("summary").focus();
+		}
 	});
 
 	var button = document.getElementById("avatar-btn");

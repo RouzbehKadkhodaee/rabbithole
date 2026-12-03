@@ -172,7 +172,9 @@ await step('todo list, toggle, table, code language, find/replace, and drag-reor
 
 console.log('\nAdmin Media Library & Security');
 await step('media library and security page load with login history', async () => {
-  await page.goto(BASE + '/admin/media');
+  await page.goto(BASE + '/admin/');
+  await page.getByLabel('Site actions').click();
+  await page.getByRole('link',{name:'Media',exact:true}).click();
   assert((await page.content()).includes('Media Library'), 'media page failed');
   await page.goto(BASE + '/admin/security');
   assert((await page.content()).includes('Recent login activity'), 'security page failed');
@@ -183,6 +185,7 @@ await step('clean up test post', async () => {
   page.once('dialog', d => d.accept());
   const item = page.locator('.admin-item', { hasText: 'Blocks Showcase' });
   if (await item.count()) {
+    await item.locator('.admin-menu summary').click();
     await Promise.all([page.waitForLoadState('load'), item.locator('button.danger').click()]);
   }
 });

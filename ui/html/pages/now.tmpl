@@ -12,11 +12,11 @@
 	<div class="now-main">
 		<section class="now-section now-featured" aria-labelledby="reading-title">
 			<div class="section-heading"><h2 id="reading-title">Currently reading</h2></div>
-			<div class="now-items">{{range .ReadingItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf">No books in progress.</p>{{end}}</div>
+			<div class="now-items">{{range .ReadingItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf"><span aria-hidden="true">📖</span> Between chapters for now.</p>{{end}}</div>
 		</section>
 		<section class="now-section now-featured" aria-labelledby="films-title">
 			<div class="section-heading"><h2 id="films-title">Films</h2><span class="section-aside">Watching and watched in the past 7 days</span></div>
-			<div class="now-items">{{range .FilmItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf">No films logged this week.</p>{{end}}</div>
+			<div class="now-items">{{range .FilmItems}}{{template "libraryCard" .}}{{else}}<p class="empty-shelf"><span aria-hidden="true">🎬</span> The screen’s been quiet this week.</p>{{end}}</div>
 		</section>
 		{{if .ProjectItems}}
 		<section class="now-section" aria-labelledby="projects-title">

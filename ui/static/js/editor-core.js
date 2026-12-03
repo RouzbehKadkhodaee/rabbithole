@@ -418,6 +418,10 @@
 
 	Ed.checkpoint = function () {
 		clearTimeout(hist.timer);
+		// HTML snapshots merge adjacent text nodes when parsed again.
+		// Normalize before saving paths so undo can restore the selection.
+		editor.normalize();
+		Ed.saveSel();
 		var html = snapshotHTML();
 		var top = hist.stack[hist.idx];
 
@@ -444,6 +448,7 @@
 		Ed.updateEmpty();
 		editor.focus({ preventScroll: true });
 		if (!applyPathSel(state.sel)) Ed.caretToEnd(editor.lastElementChild || editor);
+		Ed.saveSel();
 		Ed.updateActiveEmpty();
 		Ed.emit("change", { fromHistory: true });
 		Ed.emit("history");

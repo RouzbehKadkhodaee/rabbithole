@@ -36,6 +36,13 @@ func (i LibraryItem) ProgressLabel() string {
 	if i.Unit == "percent" {
 		return fmt.Sprintf("%d%%", i.Progress)
 	}
+	if i.Unit == "minutes" {
+		elapsed := formatDuration(i.Progress)
+		if i.Total > 0 {
+			return elapsed + " of " + formatDuration(i.Total)
+		}
+		return elapsed + " listened"
+	}
 	unit := "Chapter"
 	if i.Unit == "episodes" {
 		unit = "Episode"
@@ -48,6 +55,16 @@ func (i LibraryItem) ProgressLabel() string {
 	}
 	return fmt.Sprintf("%s %d", unit, i.Progress)
 }
+func formatDuration(minutes int) string {
+	if minutes < 60 {
+		return fmt.Sprintf("%d min", minutes)
+	}
+	if minutes%60 == 0 {
+		return fmt.Sprintf("%d hr", minutes/60)
+	}
+	return fmt.Sprintf("%d hr %d min", minutes/60, minutes%60)
+}
+
 func (i LibraryItem) StatusLabel() string {
 	if i.Status == "finished" {
 		if i.Kind == "film" {
@@ -191,7 +208,7 @@ func (m *LibraryModel) Updates(id int, publicOnly bool, page int) ([]LibraryUpda
 	return updates, count, rows.Err()
 }
 func ValidateLibrary(i LibraryItem, note string) error {
-	if !oneOf(i.Kind, "book", "film", "podcast", "project") || !oneOf(i.Status, "active", "finished", "paused", "abandoned") || !oneOf(i.Unit, "chapters", "pages", "episodes", "percent") {
+	if !oneOf(i.Kind, "book", "film", "podcast", "project") || !oneOf(i.Status, "active", "finished", "paused", "abandoned") || !oneOf(i.Unit, "chapters", "pages", "episodes", "percent", "minutes") {
 		return fmt.Errorf("invalid kind, status, or progress unit")
 	}
 	if strings.TrimSpace(i.Title) == "" || len([]rune(i.Title)) > 200 || len([]rune(i.Creator)) > 160 || len(i.CoverURL) > 1000 || len([]rune(note)) > 5000 {

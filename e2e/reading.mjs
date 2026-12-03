@@ -8,6 +8,7 @@ const title = 'Reader experience regression';
 const paragraph = 'Small, deliberate choices make a website easier to read. Clear typography, comfortable spacing, and useful navigation let the writing take the lead. A personal blog can feel welcoming without adding distractions or making the page heavy. ';
 const article = '<p>' + paragraph.repeat(3) + '</p>' +
   '<h2>Start with the words</h2><p>' + paragraph.repeat(5) + '</p>' +
+  '<p><span class="c-red bg-yellow">Color and highlighting survive publication.</span></p>' +
   '<h3>Leave room to breathe</h3><p>' + paragraph.repeat(4) + '</p>' +
   '<pre><code class="language-go">func main() {\n    fmt.Println("Hello, reader")\n}</code></pre>' +
   '<h2>Keep the details useful</h2><p>' + paragraph.repeat(5) + '</p>' +
@@ -105,6 +106,18 @@ try {
     await publicPage.screenshot({path:'/tmp/blog-reading-desktop.png',fullPage:false});
   });
 
+  await step('published text keeps both color and highlight in light and dark mode', async () => {
+    for (const colorScheme of ['light','dark']) {
+      await publicPage.emulateMedia({colorScheme});
+      const styled = await publicPage.locator('#article-body .c-red.bg-yellow').evaluate(el=>{
+        const style=getComputedStyle(el);
+        return style.color!==getComputedStyle(el.parentElement).color &&
+          style.backgroundColor!=='rgba(0, 0, 0, 0)';
+      });
+      assert(styled,'saved formatting not visible in '+colorScheme);
+    }
+    await publicPage.emulateMedia({colorScheme:'light'});
+  });
   await step('reading progress follows the article and current section is highlighted', async () => {
     assert(Number(await publicPage.locator('#reading-progress').getAttribute('value')) === 0, 'progress does not start at zero');
     const link = publicPage.locator('.article-sidebar a').filter({hasText:'Keep the details useful'});

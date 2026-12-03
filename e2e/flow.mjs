@@ -89,6 +89,7 @@ console.log('\nDashboard');
 await step('dashboard lists post; filters work; archive works', async () => {
   await page.goto(BASE + '/admin/?status=published');
   assert(await page.locator('text=Renamed Post').count() >= 1, 'not in published');
+  await page.locator('.admin-item', {hasText:'Renamed Post'}).locator('.admin-menu summary').click();
   await page.click('button[value="archive"]');
   await page.goto(BASE + '/admin/?status=archived');
   assert(await page.locator('text=Renamed Post').count() >= 1, 'not in archived');
@@ -97,8 +98,9 @@ await step('dashboard lists post; filters work; archive works', async () => {
 });
 await step('delete removes it', async () => {
   await page.goto(BASE + '/admin/?status=archived');
+  await page.locator('.admin-item', {hasText:'Renamed Post'}).locator('.admin-menu summary').click();
   page.once('dialog', d => d.accept());
-  await Promise.all([page.waitForLoadState('load'), page.click('button.danger')]);
+  await Promise.all([page.waitForLoadState('load'), page.getByRole('button',{name:'Delete',exact:true}).click()]);
   await page.goto(BASE + '/admin/');
   assert(await page.locator('text=Renamed Post').count() === 0, 'still listed');
 });

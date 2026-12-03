@@ -4,17 +4,21 @@
 	<div class="admin-header">
 		<h1>Posts</h1>
 		<div class="admin-header-actions">
-			<a class="button" href="/admin/site-pages">Site pages</a>
-			<a class="button" href="/admin/now">Now &amp; shelf</a>
-			<a class="button" href="/admin/media">Media</a>
-			<a class="button" href="/admin/security">Security</a>
-			<form action="/admin/avatar" method="POST" enctype="multipart/form-data" id="avatar-form" class="inline">
-				<input type="hidden" name="_csrf" value="{{.CSRF}}">
-				{{if .HasAvatar}}<img class="avatar" src="/avatar" alt="Your avatar" width="36" height="36">{{end}}
-				<button class="button" type="button" id="avatar-btn">{{if .HasAvatar}}Change avatar{{else}}Add avatar{{end}}</button>
-				<input type="file" id="avatar-file" name="file" accept=".png,.jpg,.jpeg,.webp" hidden>
-			</form>
-			<a class="button primary" href="/admin/posts/new">+ New post</a>
+			<a class="button primary" href="/admin/posts/new">{{template "plusIcon" .}} New post</a>
+			<details class="admin-menu" name="admin-actions">
+				<summary class="button" aria-label="Site actions" title="Site actions">{{template "moreIcon" .}}</summary>
+				<div class="admin-menu-panel">
+					<a class="admin-menu-action" href="/admin/site-pages">{{template "pageIcon" .}} Site pages</a>
+					<a class="admin-menu-action" href="/admin/now">{{template "bookIcon" .}} Now &amp; shelf</a>
+					<a class="admin-menu-action" href="/admin/media">{{template "imageIcon" .}} Media</a>
+					<a class="admin-menu-action" href="/admin/security">{{template "shieldIcon" .}} Security</a>
+					<form action="/admin/avatar" method="POST" enctype="multipart/form-data" id="avatar-form">
+						<input type="hidden" name="_csrf" value="{{.CSRF}}">
+						<button class="admin-menu-action" type="button" id="avatar-btn">{{template "personIcon" .}} {{if .HasAvatar}}Change avatar{{else}}Add avatar{{end}}</button>
+						<input type="file" id="avatar-file" name="file" accept=".png,.jpg,.jpeg,.webp" hidden>
+					</form>
+				</div>
+			</details>
 		</div>
 	</div>
 
@@ -41,30 +45,33 @@
 							{{range .Tags}}<span class="tag">#{{.Name}}</span>{{end}}
 						</div>
 					</div>
-					<div class="admin-item-actions">
-						<form action="/admin/posts/{{.ID}}/status" method="POST">
-							<input type="hidden" name="_csrf" value="{{$.CSRF}}">
-							{{if eq .Status "draft"}}
-								<button class="button" name="action" value="publish">Publish</button>
-							{{else if eq .Status "published"}}
-								{{if not .IsScheduled}}<a class="button" href="/post/{{.Slug}}">View</a>{{end}}
-								<button class="button" name="action" value="unpublish">Unpublish</button>
-								<button class="button" name="action" value="archive">Archive</button>
-							{{else}}
-								<button class="button" name="action" value="draft">To drafts</button>
-								<button class="button" name="action" value="publish">Publish</button>
-							{{end}}
-						</form>
-						<form action="/admin/posts/{{.ID}}/delete" method="POST" data-confirm="Delete “{{.Title}}” permanently?">
-							<input type="hidden" name="_csrf" value="{{$.CSRF}}">
-							<button class="button danger" type="submit">Delete</button>
-						</form>
-					</div>
+					<details class="admin-menu" name="admin-actions">
+						<summary class="button" aria-label="Actions for {{.Title}}" title="Post actions">{{template "moreIcon" .}}</summary>
+						<div class="admin-menu-panel">
+							<form action="/admin/posts/{{.ID}}/status" method="POST">
+								<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+								{{if eq .Status "draft"}}
+									<button class="admin-menu-action" name="action" value="publish">Publish</button>
+								{{else if eq .Status "published"}}
+									{{if not .IsScheduled}}<a class="admin-menu-action" href="/post/{{.Slug}}">View</a>{{end}}
+									<button class="admin-menu-action" name="action" value="unpublish">Unpublish</button>
+									<button class="admin-menu-action" name="action" value="archive">Archive</button>
+								{{else}}
+									<button class="admin-menu-action" name="action" value="draft">To drafts</button>
+									<button class="admin-menu-action" name="action" value="publish">Publish</button>
+								{{end}}
+							</form>
+							<form action="/admin/posts/{{.ID}}/delete" method="POST" data-confirm="Delete “{{.Title}}” permanently?">
+								<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+								<button class="admin-menu-action danger" type="submit">Delete</button>
+							</form>
+						</div>
+					</details>
 				</li>
 			{{end}}
 		</ul>
 	{{else}}
-		<p class="empty">No posts here yet. <a href="/admin/posts/new">Write the first one →</a></p>
+		<p class="empty"><span aria-hidden="true">✍️</span> A blank page awaits. <a href="/admin/posts/new">Write the first one →</a></p>
 	{{end}}
 
 	{{template "pagination" .}}

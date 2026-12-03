@@ -409,40 +409,77 @@
 		});
 	}
 
-	// Wrap the selected text of every block it touches. build(fragment)
-	// returns the node (or fragment) to insert in its place.
+	// Move a selection marker to the block boundary, splitting any inline
+	// wrappers so only the selected part of their styling is replaced.
+	function liftBoundary(marker, block) {
+		while (marker.parentNode !== block) {
+			var left = marker.parentNode;
+			var right = left.cloneNode(false);
+			var tail = document.createRange();
+			tail.selectNodeContents(left);
+			tail.setStartAfter(marker);
+			right.appendChild(tail.extractContents());
+			left.after(marker, right);
+			left.normalize();
+			right.normalize();
+			if (!left.hasChildNodes()) left.remove();
+			if (!right.hasChildNodes()) right.remove();
+		}
+	}
+
 	function wrapSelection(build) {
 		Ed.restoreSel();
-		var r = Ed.range();
-
-		if (!r || r.collapsed) {
+		var range = Ed.range();
+		if (!range || range.collapsed) {
 			if (Ed.notice) Ed.notice("Select some text first");
 			return false;
 		}
 
-		var sc = r.startContainer, so = r.startOffset, ec = r.endContainer, eo = r.endOffset;
-		var blocks = leafBlocks(r);
-		var subs = [];
-
 		Ed.checkpoint();
+		var sc = range.startContainer, so = range.startOffset;
+		var ec = range.endContainer, eo = range.endOffset;
+		var backward = sel().anchorNode !== sc || sel().anchorOffset !== so;
+		var selectionStart, selectionEnd;
 
-		blocks.forEach(function (b) {
+		leafBlocks(range).forEach(function (block) {
 			var sub = document.createRange();
-			sub.selectNodeContents(b);
-			if (b.contains(sc)) sub.setStart(sc, so);
-			if (b.contains(ec)) sub.setEnd(ec, eo);
-			if (sub.collapsed) return;
+			sub.selectNodeContents(block);
+			if (block.contains(sc)) sub.setStart(sc, so);
+			if (block.contains(ec)) sub.setEnd(ec, eo);
+			if (!sub.toString()) return;
 
-			var frag = sub.extractContents();
-			sub.insertNode(build(frag));
-			subs.push(sub);
+			var start = document.createComment("");
+			var end = document.createComment("");
+			var boundary = sub.cloneRange();
+			boundary.collapse(false);
+			boundary.insertNode(end);
+			boundary = sub.cloneRange();
+			boundary.collapse(true);
+			boundary.insertNode(start);
+			liftBoundary(start, block);
+			liftBoundary(end, block);
+
+			sub.setStartAfter(start);
+			sub.setEndBefore(end);
+			var fragment = sub.extractContents();
+			sub.insertNode(build(fragment));
+
+			if (!selectionStart) {
+				selectionStart = document.createRange();
+				selectionStart.setStartAfter(start);
+				selectionStart.collapse(true);
+			}
+			selectionEnd = document.createRange();
+			selectionEnd.setStartBefore(end);
+			selectionEnd.collapse(true);
+			start.remove();
+			end.remove();
 		});
 
-		if (subs.length) {
-			var first = subs[0], last = subs[subs.length - 1];
-			try { sel().setBaseAndExtent(first.startContainer, first.startOffset, last.endContainer, last.endOffset); } catch (e) { /* ignore */ }
-		}
-
+		if (!selectionStart) return false;
+		var anchor = backward ? selectionEnd : selectionStart;
+		var focus = backward ? selectionStart : selectionEnd;
+		sel().setBaseAndExtent(anchor.startContainer, anchor.startOffset, focus.startContainer, focus.startOffset);
 		Ed.changed();
 		Ed.checkpoint();
 		return true;
@@ -453,8 +490,10 @@
 			Array.prototype.slice.call(span.classList).forEach(function (c) {
 				if (c.indexOf(kind + "-") === 0) span.classList.remove(c);
 			});
-			if (!span.classList.length && !span.attributes.length) Ed.unwrap(span);
-			else if (!span.classList.length) span.removeAttribute("class");
+			if (!span.classList.length) {
+				span.removeAttribute("class");
+				if (!span.attributes.length) Ed.unwrap(span);
+			}
 		});
 	}
 

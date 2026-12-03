@@ -107,6 +107,7 @@ mysql -u root snippetbox < schema/002_posts_tags.sql
 mysql -u root snippetbox < schema/003_publish_security_search.sql
 mysql -u root snippetbox < schema/004_post_introduction.sql
 mysql -u root snippetbox < schema/005_commonplace.sql
+mysql -u root snippetbox < schema/006_podcast_duration.sql
 ```
 
 Existing installations must apply `004_post_introduction.sql` once before
@@ -272,7 +273,10 @@ Saved covers and page images protect shared uploads from media cleanup. Progress
 history grows when a tracked value changes or you add a note.
 
 Apply `schema/005_commonplace.sql` once before starting this version (and `004`
-if your installation has not applied it yet). The new tables are additive.
+if your installation has not applied it yet). Apply `006_podcast_duration.sql` after
+`005` to enable podcast duration. Enter elapsed and total minutes. Use zero for an
+unknown total. Existing episode counts remain available, and switching units
+requires entering the corresponding progress and total for the new unit.
 
 Optional profile configuration in `.env`:
 

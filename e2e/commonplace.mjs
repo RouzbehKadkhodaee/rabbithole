@@ -100,6 +100,19 @@ try{
     assert((await page.locator('.item-rating').innerText()).includes('4.5'));
   });
 
+  await step('podcasts track minutes and keep elapsed durations in history',async()=>{
+    const id=await addItem({kind:'podcast',title:'Much to listen to',unit:'minutes',progress:'55',total:'90'});
+    const label=await page.locator('#quick-progress-label').innerText();
+    assert(label==='Minutes listened',label);
+    await page.fill('#quick-progress','65');
+    await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save update'}).click()]);
+    await page.goto(BASE+'/shelf/'+id);
+    const current=await page.locator('.item-progress-line').innerText();
+    const history=await page.locator('.progress-timeline').innerText();
+    assert(current.includes('1 hr 5 min of 1 hr 30 min'),current);
+    assert(history.includes('55 min of 1 hr 30 min'),history);
+  });
+
   const reader=await browser.newContext({viewport:{width:1440,height:1000}});
   const pub=await reader.newPage();const errors=[];pub.on('pageerror',e=>errors.push(e.message));
   await pub.addInitScript(()=>{window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective));});
@@ -114,7 +127,7 @@ try{
     await pub.screenshot({path:'/tmp/blog-about-desktop.png',fullPage:true});
   });
   await step('Now and Shelf link to actual notes and avoid private content',async()=>{
-    await pub.goto(BASE+'/now');assert(await pub.locator('.shelf-card').count()===3);
+    await pub.goto(BASE+'/now');assert(await pub.locator('.shelf-card').count()===4);
     assert(!(await pub.locator('body').innerText()).includes('PRIVATE'));
     assert(await pub.locator('.book-progress').first().getAttribute('value')==='9');
     await pub.screenshot({path:'/tmp/blog-now-desktop.png',fullPage:true});

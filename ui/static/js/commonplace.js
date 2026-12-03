@@ -36,7 +36,7 @@
 			document.getElementById("quick-progress-field").hidden = item.kind === "film";
 			progress.disabled = item.kind === "film";
 			document.getElementById("quick-progress-label").textContent =
-				({chapters: "Current chapter", pages: "Current page", episodes: "Current episode", percent: "Progress (%)"})[item.unit] || "Progress";
+				({chapters: "Current chapter", pages: "Current page", episodes: "Current episode", minutes: "Minutes listened", percent: "Progress (%)"})[item.unit] || "Progress";
 			document.getElementById("quick-total").textContent = Number(item.total) > 0
 				? "of " + item.total + (item.unit === "percent" ? "%" : " " + item.unit)
 				: (select.value ? "Total not set" : "");
@@ -65,16 +65,28 @@
 		});
 		populate(form.dataset.restoredDraft === "1");
 	}
-	var metadata=document.getElementById("library-form");
-	if(metadata){
-		var kind=document.getElementById("item-kind"),unit=document.getElementById("item-unit");
-		function syncProgress(){
-			document.getElementById("item-progress-fields").hidden=kind.value==="film";
-			var total=document.getElementById("item-total");
-			if(unit.value==="percent")total.value="100";
-			total.readOnly=unit.value==="percent";
+	var metadata = document.getElementById("library-form");
+	if (metadata) {
+		var kind = document.getElementById("item-kind");
+		var unit = document.getElementById("item-unit");
+		var total = document.getElementById("item-total");
+		var progressLabel = document.getElementById("item-progress-label");
+		var totalLabel = document.getElementById("item-total-label");
+
+		function syncProgress() {
+			document.getElementById("item-progress-fields").hidden = kind.value === "film";
+			if (unit.value === "percent") total.value = "100";
+			total.readOnly = unit.value === "percent";
+			progressLabel.textContent = unit.value === "minutes" ? "Minutes listened" : "Current progress";
+			totalLabel.textContent = unit.value === "minutes" ? "Total minutes" : "Total";
 		}
-		kind.addEventListener("change",function(){if(kind.value==="project"||kind.value==="film")unit.value="percent";else if(kind.value==="podcast")unit.value="episodes";else unit.value="chapters";syncProgress();});
-		unit.addEventListener("change",syncProgress);syncProgress();
+
+		kind.addEventListener("change", function () {
+			unit.value = ({film: "percent", project: "percent", podcast: "minutes"})[kind.value] || "chapters";
+			total.value = "0";
+			syncProgress();
+		});
+		unit.addEventListener("change", syncProgress);
+		syncProgress();
 	}
 })();

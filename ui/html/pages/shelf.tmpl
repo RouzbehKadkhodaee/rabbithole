@@ -18,7 +18,7 @@
 {{if .LibraryItems}}
 <div class="shelf-grid">{{range .LibraryItems}}{{template "libraryCard" .}}{{end}}</div>
 {{else}}
-<p class="empty-shelf">{{if gt .CurrentPage 1}}No entries on this page.{{else if .KindFilter}}No entries in this category yet.{{else}}Nothing on the shelf yet.{{end}}</p>
+<p class="empty-shelf">{{if gt .CurrentPage 1}}No entries on this page.{{else if .KindFilter}}No entries in this category yet.{{else}}<span aria-hidden="true">📚</span> There’s room for the first good find.{{end}}</p>
 {{end}}
 {{template "pagination" .}}
 {{end}}

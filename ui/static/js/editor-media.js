@@ -60,7 +60,8 @@
 				button("w-50", '<span class="txt">50%</span>', "Half width") +
 				button("w-75", '<span class="txt">75%</span>', "Three-quarter width") +
 				button("w-100", '<span class="txt">100%</span>', "Full width") +
-				'<output class="media-size" aria-label="Current media width"></output><span class="sep"></span>'
+				'<output class="media-size" aria-label="Custom media width" hidden></output>' +
+				'<span class="sep"></span>'
 			)) +
 			(isImg ? button("alt", '<span class="txt">Alt</span>', "Describe this image for screen readers") + '<span class="sep"></span>' : "") +
 			(isImg && !inGallery ? button("gallery", '<span class="txt">+Side</span>', "Place side-by-side in a gallery") + '<span class="sep"></span>' : "") +
@@ -89,9 +90,13 @@
 
 		var m = mediaOf(fig);
 		var percent = m && editor.clientWidth ? Math.round(Math.min(m.getBoundingClientRect().width, editor.clientWidth) / editor.clientWidth * 100) : 100;
-		var output = bar.querySelector(".media-size");
-		if (output) output.textContent = percent + "%";
-		[25, 50, 75, 100].forEach(function (value) {
+		var widths = [25, 50, 75, 100];
+		var custom = bar.querySelector(".media-size");
+		if (custom) {
+			custom.hidden = widths.includes(percent);
+			custom.textContent = percent + "%";
+		}
+		widths.forEach(function (value) {
 			var preset = bar.querySelector('[data-do="w-' + value + '"]');
 			if (preset) {
 				preset.classList.toggle("is-on", percent === value);
