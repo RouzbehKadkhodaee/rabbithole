@@ -1,10 +1,14 @@
 {{define "title"}}Admin · Security{{end}}
 
 {{define "main"}}
+	{{template "adminNav" .}}
 	<div class="admin-header">
 		<h1>Security</h1>
 		<div class="admin-header-actions">
-			<a class="button" href="/admin/">← Posts</a>
+			<form action="/admin/security/logout-all" method="POST" data-confirm="Sign out all other active sessions?">
+				<input type="hidden" name="_csrf" value="{{.CSRF}}">
+				<button type="submit" class="button">Sign out other sessions</button>
+			</form>
 		</div>
 	</div>
 
@@ -17,17 +21,17 @@
 				<div class="field">
 					<label for="current_password">Current password</label>
 					{{with .Form.FieldErrors.current_password}}<p class="error" role="alert">{{.}}</p>{{end}}
-					<input type="password" name="current_password" id="current_password" autocomplete="current-password">
+					<div class="pw-wrap"><input type="password" name="current_password" id="current_password" autocomplete="current-password"><button type="button" class="button ghost pw-toggle" data-toggle-pw="current_password" aria-label="Show password">Show</button></div>
 				</div>
 				<div class="field">
 					<label for="new_password">New password (min 8 chars)</label>
 					{{with .Form.FieldErrors.new_password}}<p class="error" role="alert">{{.}}</p>{{end}}
-					<input type="password" name="new_password" id="new_password" autocomplete="new-password">
+					<div class="pw-wrap"><input type="password" name="new_password" id="new_password" autocomplete="new-password"><button type="button" class="button ghost pw-toggle" data-toggle-pw="new_password" aria-label="Show password">Show</button></div>
 				</div>
 				<div class="field">
 					<label for="confirm_password">Confirm new password</label>
 					{{with .Form.FieldErrors.confirm_password}}<p class="error" role="alert">{{.}}</p>{{end}}
-					<input type="password" name="confirm_password" id="confirm_password" autocomplete="new-password">
+					<div class="pw-wrap"><input type="password" name="confirm_password" id="confirm_password" autocomplete="new-password"><button type="button" class="button ghost pw-toggle" data-toggle-pw="confirm_password" aria-label="Show password">Show</button></div>
 				</div>
 				<button type="submit" class="button primary">Update password</button>
 			</form>
@@ -42,7 +46,7 @@
 					<input type="hidden" name="_csrf" value="{{.CSRF}}">
 					<div class="field">
 						<label for="disable_pw">Confirm password to disable 2FA</label>
-						<input type="password" name="password" id="disable_pw" autocomplete="current-password">
+						<div class="pw-wrap"><input type="password" name="password" id="disable_pw" autocomplete="current-password"><button type="button" class="button ghost pw-toggle" data-toggle-pw="disable_pw" aria-label="Show password">Show</button></div>
 					</div>
 					<button type="submit" class="button danger">Disable 2FA</button>
 				</form>
@@ -54,7 +58,7 @@
 					<input type="hidden" name="_csrf" value="{{.CSRF}}">
 					<div class="field">
 						<label for="totp_code">6-digit verification code</label>
-						<input type="text" name="code" id="totp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code">
+						<input type="text" name="code" id="totp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" data-totp-auto>
 					</div>
 					<button type="submit" class="button primary">Verify &amp; enable 2FA</button>
 				</form>
@@ -76,21 +80,21 @@
 				<table>
 					<thead>
 						<tr>
-							<th>Time (UTC)</th>
+							<th>Time ({{.SiteTimeZone}})</th>
 							<th>IP</th>
 							<th>Status</th>
 							<th>Reason</th>
-							<th>User agent</th>
+							<th>Client</th>
 						</tr>
 					</thead>
 					<tbody>
 						{{range .LoginEvents}}
 							<tr>
-								<td><time>{{.Created.UTC.Format "2006-01-02 15:04:05"}}</time></td>
+								<td><time datetime="{{.Created.Format "2006-01-02T15:04:05Z07:00"}}">{{.Created.Format "02 Jan 2006 15:04"}}</time></td>
 								<td><code>{{.IP}}</code></td>
 								<td>{{if .Success}}<span class="pill pill-published">success</span>{{else}}<span class="pill pill-archived">failed</span>{{end}}</td>
 								<td>{{.Reason}}</td>
-								<td class="ua-cell">{{.UserAgent}}</td>
+								<td class="ua-cell" title="{{.UserAgent}}">{{uaSummary .UserAgent}}</td>
 							</tr>
 						{{end}}
 					</tbody>

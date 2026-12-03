@@ -1,5 +1,6 @@
 {{define "title"}}{{if .Form.ID}}Edit shelf item{{else}}Add to shelf{{end}} · {{.SiteName}}{{end}}
 {{define "main"}}
+{{template "adminNav" .}}
 <a class="quiet-link" href="/admin/now">← Now &amp; shelf</a><header class="page-heading"><p class="eyebrow">Make a little space for it</p><h1>{{if .Form.ID}}Edit shelf item{{else}}Add to your shelf{{end}}</h1></header>
 <form action="{{if .Form.ID}}/admin/shelf/{{.Form.ID}}/edit{{else}}/admin/shelf/new{{end}}" method="POST" id="library-form" class="library-form">
 <input type="hidden" name="_csrf" value="{{.CSRF}}">{{with .Form.FieldErrors.form}}<p class="error form-error" role="alert">{{.}}</p>{{end}}

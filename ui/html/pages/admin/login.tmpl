@@ -7,10 +7,11 @@
 		<div class="field">
 			<label for="password">Password</label>
 			{{with .Form.FieldErrors.password}}<p class="error" role="alert">{{.}}</p>{{end}}
-			<input type="password" name="password" id="password" autocomplete="current-password" autofocus>
+			<div class="pw-wrap"><input type="password" name="password" id="password" autocomplete="current-password" autofocus><button type="button" class="button ghost pw-toggle" data-toggle-pw="password" aria-label="Show password">Show</button></div>
 		</div>
 		<div class="field">
 			<button type="submit" class="button primary">Log in</button>
 		</div>
 	</form>
 {{end}}
+{{define "scripts"}}<script src="/static/js/admin.js?v={{.AssetVersion}}" defer></script>{{end}}

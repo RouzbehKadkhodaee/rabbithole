@@ -103,6 +103,7 @@
 		var copyStatus = share.querySelector('[role="status"]');
 		var linkField = share.querySelector("input");
 		share.hidden = false;
+		var copyResetTimer = null;
 		copyLink.addEventListener("click", async function () {
 			var canonical = document.querySelector('link[rel="canonical"]');
 			var url = new URL(canonical ? canonical.href : location.href);
@@ -110,7 +111,13 @@
 			try {
 				await navigator.clipboard.writeText(url.href);
 				linkField.hidden = true;
+				copyLink.textContent = "Copied";
 				copyStatus.textContent = "Link copied.";
+				clearTimeout(copyResetTimer);
+				copyResetTimer = setTimeout(function () {
+					copyLink.textContent = "Copy link";
+					copyStatus.textContent = "";
+				}, 1800);
 			} catch (error) {
 				linkField.value = url.href;
 				linkField.hidden = false;
@@ -159,7 +166,7 @@
 	function show(index) {
 		current = (index + images.length) % images.length;
 		var image = images[current];
-		enlarged.src = image.src;
+		enlarged.src = image.currentSrc || image.src;
 		enlarged.alt = image.alt;
 		var action = images.length > 1 ? "Next image" : "Close image preview";
 		mediaButton.setAttribute("aria-label", image.alt ? image.alt + ". " + action : action);

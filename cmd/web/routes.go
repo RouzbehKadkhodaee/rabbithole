@@ -69,6 +69,7 @@ func (app *application) routes() http.Handler {
 	mux.Handle("GET /admin/spotify/callback", admin.ThenFunc(app.spotifyCallback))
 	mux.Handle("POST /admin/spotify/visibility", admin.ThenFunc(app.spotifyVisibility))
 	mux.Handle("GET /admin/media", admin.ThenFunc(app.adminMedia))
+	mux.Handle("GET /admin/media/list", admin.ThenFunc(app.adminMediaList))
 	mux.Handle("POST /admin/media/delete", admin.ThenFunc(app.adminMediaDelete))
 	mux.Handle("POST /admin/media/cleanup", admin.ThenFunc(app.adminMediaCleanup))
 
@@ -77,6 +78,7 @@ func (app *application) routes() http.Handler {
 	mux.Handle("POST /admin/security/totp/setup", admin.ThenFunc(app.adminSecurityTOTPSetup))
 	mux.Handle("POST /admin/security/totp/enable", admin.ThenFunc(app.adminSecurityTOTPEnable))
 	mux.Handle("POST /admin/security/totp/disable", admin.ThenFunc(app.adminSecurityTOTPDisable))
+	mux.Handle("POST /admin/security/logout-all", admin.ThenFunc(app.adminSecurityLogoutAll))
 
 	mux.Handle("POST /admin/autosave", admin.ThenFunc(app.postAutosave))
 	mux.Handle("POST /admin/preview", admin.ThenFunc(app.postPreview))

@@ -55,7 +55,7 @@ func (app *application) spotifyConnect(w http.ResponseWriter, r *http.Request) {
 	state := randomToken(32)
 	address, err := app.spotify.AuthorizationURL(state)
 	if err != nil {
-		app.sessionManager.Put(r.Context(), "flash", err.Error())
+		app.sessionManager.Put(r.Context(), "flash_error", err.Error())
 		http.Redirect(w, r, "/admin/now", http.StatusSeeOther)
 		return
 	}
@@ -78,7 +78,7 @@ func (app *application) spotifyCallback(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := app.spotify.Connect(r.Context(), r.URL.Query().Get("code")); err != nil {
-		app.sessionManager.Put(r.Context(), "flash", err.Error())
+		app.sessionManager.Put(r.Context(), "flash_error", err.Error())
 		http.Redirect(w, r, "/admin/now", http.StatusSeeOther)
 		return
 	}

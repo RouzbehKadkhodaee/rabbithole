@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -46,9 +47,10 @@ type application struct {
 	loginLimiter   *loginLimiter
 	store          storage.Store
 
-	contentMu sync.Mutex // serializes media promotion, post mutations, and orphan cleanup
-	mediaMu   sync.RWMutex
-	mediaSet  map[string]bool
+	contentMu    sync.Mutex // serializes media promotion, post mutations, and orphan cleanup
+	mediaMu      sync.RWMutex
+	mediaSet     map[string]bool
+	sessionEpoch atomic.Int64
 
 	siteName          string
 	siteURL           string
@@ -182,6 +184,7 @@ func main() {
 	}
 	app.renders = newRenderCache(app.renderPostHTML)
 	app.initSpotify()
+	app.loadSessionEpoch()
 
 	app.refreshMediaIndex(context.Background())
 

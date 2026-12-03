@@ -38,7 +38,7 @@
 				</details>
 				{{if .IsAdmin}}
 					<a href="/admin/" {{if hasPrefix .Path "/admin"}}class="live" aria-current="page"{{end}}>Admin</a>
-					{{if .HasAvatar}}<a href="/admin/" class="avatar-link" aria-label="Admin dashboard"><img class="avatar avatar-sm" src="/avatar" alt="" width="28" height="28"></a>{{end}}
+					{{if .HasAvatar}}<a href="/admin/" class="avatar-link" aria-label="Admin dashboard"><img class="avatar avatar-sm" src="/avatar{{if .AvatarVersion}}?v={{.AvatarVersion}}{{end}}" alt="" width="28" height="28"></a>{{end}}
 					<form class="inline" action="/admin/logout" method="POST">
 						<input type="hidden" name="_csrf" value="{{.CSRF}}">
 						<button class="linklike" type="submit">Log out</button>
@@ -50,11 +50,12 @@
 
 	<main class="wrap" id="content">
 		{{if .Flash}}<div class="flash" role="status">{{.Flash}}</div>{{end}}
+		{{if .FlashError}}<div class="flash flash-error" role="alert">{{.FlashError}}</div>{{end}}
 		{{template "main" .}}
 	</main>
 
 	<footer class="site-footer">
-		<nav aria-label="Footer"><a href="/posts">Posts</a><a href="/tags">Tags</a><a href="/now">Now</a><a href="/shelf">Shelf</a></nav>
+		<nav aria-label="Footer"><a href="/posts">Posts</a><a href="/tags">Tags</a><a href="/now">Now</a><a href="/shelf">Shelf</a><a href="#content">↑ Top</a></nav>
 		<p>© {{.CurrentYear}} {{.SiteName}}</p>
 	</footer>
 	<script src="/static/js/site.js?v={{.AssetVersion}}" defer></script>

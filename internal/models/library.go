@@ -356,3 +356,26 @@ func (m *LibraryModel) MediaBodies() ([]string, error) {
 	}
 	return bodies, rows.Err()
 }
+
+type LibraryMediaRef struct {
+	ID       int
+	Title    string
+	CoverURL string
+}
+
+func (m *LibraryModel) MediaRefs() ([]LibraryMediaRef, error) {
+	rows, err := m.DB.Query(`SELECT id, title, cover_url FROM library_items WHERE cover_url<>''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var refs []LibraryMediaRef
+	for rows.Next() {
+		var r LibraryMediaRef
+		if err := rows.Scan(&r.ID, &r.Title, &r.CoverURL); err != nil {
+			return nil, err
+		}
+		refs = append(refs, r)
+	}
+	return refs, rows.Err()
+}

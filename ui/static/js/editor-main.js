@@ -10,6 +10,7 @@
 	var $ = Ed.$;
 
 	var titleEl = $("#title");
+	var slugEl = $("#slug");
 	var introEl = $("#intro");
 	var tagsInput = $("#tags");
 	var publishAtInput = $("#publish-at");
@@ -185,6 +186,7 @@
 
 	var initial = {
 		title: titleEl ? titleEl.value : "",
+		slug: slugEl ? slugEl.value : "",
 		intro: introEl ? introEl.value : "",
 		tags: "", publishAt: publishAtInput ? publishAtInput.value : "", body: ""
 	};
@@ -193,6 +195,7 @@
 	function payload() {
 		return {
 			title: titleEl ? titleEl.value : "",
+			slug: slugEl ? slugEl.value : "",
 			intro: introEl ? introEl.value : "",
 			tags: tagString(),
 			publishAt: publishAtInput ? publishAtInput.value : "",
@@ -201,7 +204,7 @@
 	}
 
 	function differsFromInitial(p) {
-		return form.dataset.hasErrors === "1" || p.title !== initial.title || p.intro !== initial.intro || p.tags !== initial.tags || p.publishAt !== initial.publishAt || p.body !== initial.body;
+		return form.dataset.hasErrors === "1" || p.title !== initial.title || p.slug !== initial.slug || p.intro !== initial.intro || p.tags !== initial.tags || p.publishAt !== initial.publishAt || p.body !== initial.body;
 	}
 
 	function updateSaveButton() {
@@ -211,6 +214,7 @@
 		save.title = dirty ? "Save changes" : "All changes are saved";
 	}
 
+	if (slugEl) slugEl.addEventListener("input", contentChanged);
 	if (introEl) introEl.addEventListener("input", contentChanged);
 	if (publishAtInput) {
 		publishAtInput.addEventListener("change", contentChanged);
@@ -239,7 +243,7 @@
 	Ed.on("change", contentChanged);
 
 	function writeBackup(p) {
-		try { localStorage.setItem(backupKey(), JSON.stringify({ title: p.title, intro: p.intro, tags: p.tags, publishAt: p.publishAt, body: p.body, ts: Date.now() })); } catch (e) { /* storage full or blocked */ }
+		try { localStorage.setItem(backupKey(), JSON.stringify({ title: p.title, slug: p.slug, intro: p.intro, tags: p.tags, publishAt: p.publishAt, body: p.body, ts: Date.now() })); } catch (e) { /* storage full or blocked */ }
 	}
 
 	function clearBackup() {
@@ -268,6 +272,7 @@
 		var fd = new URLSearchParams();
 		fd.append("id", Ed.postId || "");
 		fd.append("title", p.title);
+		fd.append("slug", p.slug);
 		fd.append("intro", p.intro);
 		fd.append("tags", p.tags);
 		fd.append("publish_at", p.publishAt || "");
@@ -334,7 +339,7 @@
 		try { b = JSON.parse(raw); } catch (e) { clearBackup(); return; }
 
 		var serverTime = Number(form.dataset.updated) || 0;
-		var sameAsServer = b.title === initial.title && (b.intro || "") === initial.intro && b.body === initial.body && (b.tags || "") === initial.tags && (b.publishAt || "") === initial.publishAt;
+		var sameAsServer = b.title === initial.title && (b.slug || "") === initial.slug && (b.intro || "") === initial.intro && b.body === initial.body && (b.tags || "") === initial.tags && (b.publishAt || "") === initial.publishAt;
 		if (sameAsServer || (serverTime && b.ts <= serverTime)) { clearBackup(); return; }
 
 		banner.hidden = false;
@@ -349,6 +354,7 @@
 		restore.textContent = "Restore";
 		restore.addEventListener("click", function () {
 			if (titleEl) { titleEl.value = b.title; autoGrow(); }
+			if (slugEl && typeof b.slug === "string") slugEl.value = b.slug;
 			if (introEl) introEl.value = b.intro || "";
 			if (publishAtInput) publishAtInput.value = b.publishAt || "";
 			Ed.load(b.body);
@@ -486,18 +492,20 @@
 	var findQ = $("#find-q");
 	var replaceQ = $("#replace-q");
 	var findCount = $("#find-count");
+	var findCase = $("#find-case");
 	var findMatches = [];
 	var findIdx = -1;
 
 	function collectMatches(q) {
 		findMatches = [];
 		if (!q) return;
-		var needle = q.toLowerCase();
+		var matchCase = !!(findCase && findCase.checked);
+		var needle = matchCase ? q : q.toLowerCase();
 		var walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
 		var node;
 		while ((node = walker.nextNode())) {
 			if (node.parentElement && node.parentElement.closest("[data-ui]")) continue;
-			var hay = node.data.toLowerCase();
+			var hay = matchCase ? node.data : node.data.toLowerCase();
 			var pos = 0;
 			while ((pos = hay.indexOf(needle, pos)) !== -1) {
 				findMatches.push({ node: node, start: pos, end: pos + q.length });
@@ -557,6 +565,7 @@
 	}
 	if ($("#find-next")) $("#find-next").addEventListener("click", function () { selectMatch(findIdx + 1); });
 	if ($("#find-prev")) $("#find-prev").addEventListener("click", function () { selectMatch(findIdx - 1); });
+	if (findCase) findCase.addEventListener("change", function () { refreshFind(false); });
 	if ($("#find-close")) $("#find-close").addEventListener("click", closeFind);
 
 	if ($("#replace-one")) $("#replace-one").addEventListener("click", function () {
@@ -609,7 +618,7 @@
 		} else if (k === "p" && e.shiftKey) {
 			e.preventDefault();
 			togglePreview();
-		} else if (k === "f" || k === "h") {
+		} else if ((k === "f" || k === "h") && !previewing) {
 			e.preventDefault();
 			openFind();
 		}
@@ -624,12 +633,14 @@
 
 	Ed.decorate(editor);
 	Ed.normalizeBlocks();
+	if (Ed.preserveManualDirs) Ed.preserveManualDirs();
 	if (Ed.syncAutoDir) Ed.syncAutoDir();
 	Ed.updateEmpty();
 	Ed.initHistory();
 
 	initial = {
 		title: titleEl ? titleEl.value : "",
+		slug: slugEl ? slugEl.value : "",
 		intro: introEl ? introEl.value : "",
 		tags: tagString(),
 		publishAt: publishAtInput ? publishAtInput.value : "",

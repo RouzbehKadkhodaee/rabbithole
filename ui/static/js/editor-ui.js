@@ -248,6 +248,52 @@
 		openPopover(anchor, wrap);
 	}
 
+	function libraryPopover(anchor) {
+		Ed.saveSel();
+		var wrap = document.createElement("div");
+		wrap.innerHTML = '<h4>Media library</h4><p class="hint">Loading uploaded images…</p>';
+		var p = openPopover(anchor, wrap);
+		p.style.maxWidth = "min(24rem, 94vw)";
+
+		fetch("/admin/media/list", { headers: { "Accept": "application/json" } })
+			.then(function (res) { if (!res.ok) throw new Error(res.status); return res.json(); })
+			.then(function (items) {
+				if (!pop || pop.el !== p) return;
+				wrap.innerHTML = "<h4>Media library</h4>";
+				if (!items.length) {
+					var empty = document.createElement("p");
+					empty.className = "hint";
+					empty.textContent = "No uploaded images yet.";
+					wrap.appendChild(empty);
+					return;
+				}
+				var grid = document.createElement("div");
+				grid.className = "editor-library-grid";
+				items.slice(0, 36).forEach(function (item) {
+					var btn = document.createElement("button");
+					btn.type = "button";
+					btn.className = "library-pick-item";
+					btn.title = item.key + " (" + item.size + ")";
+					var img = document.createElement("img");
+					img.src = item.url;
+					img.alt = item.key;
+					img.loading = "lazy";
+					btn.appendChild(img);
+					btn.addEventListener("click", function () {
+						closePopover();
+						Ed.insertImageURL(item.url);
+					});
+					grid.appendChild(btn);
+				});
+				wrap.appendChild(grid);
+				place(p, rectOf(anchor), false);
+			})
+			.catch(function () {
+				if (!pop || pop.el !== p) return;
+				wrap.innerHTML = '<h4>Media library</h4><p class="hint">Could not load media library.</p>';
+			});
+	}
+
 	function helpPopover(anchor) {
 		var rows = [
 			["Formatting"],
@@ -408,6 +454,7 @@
 		{ group: "Basic blocks", id: "table", title: "Table", hint: "Rows and columns", ico: "⊞", keys: "table grid rows columns", run: function () { Ed.insertTable(); } },
 		{ group: "Basic blocks", id: "divider", title: "Divider", hint: "A horizontal line", ico: "—", keys: "divider hr line separator", run: function () { Ed.insertDivider(); } },
 		{ group: "Media", id: "image", title: "Image", hint: "Upload — resized and compressed for you", ico: "🖼", keys: "image picture photo upload", run: function () { Ed.pickFiles("image"); } },
+		{ group: "Media", id: "library", title: "Media library", hint: "Reuse an uploaded image", ico: "🗂", keys: "library media reuse existing", run: function () { libraryPopover(menuRectForPrompt()); } },
 		{ group: "Media", id: "gallery", title: "Gallery", hint: "Side-by-side images", ico: "⊞", keys: "gallery grid side by side images", run: function () { Ed.pickGallery(); } },
 		{ group: "Media", id: "video", title: "Video", hint: "Upload an MP4 or WebM", ico: "▶", keys: "video movie mp4 upload", run: function () { Ed.pickFiles("video"); } },
 		{ group: "Media", id: "youtube", title: "YouTube", hint: "Embed a video by link", ico: "YT", keys: "youtube embed video link", run: function () { Ed.promptYouTube(menuRectForPrompt()); } }
@@ -679,7 +726,7 @@
 
 		var items = [];
 		if (!isObj) {
-			COMMANDS.slice(0, 9).forEach(function (c) {
+			COMMANDS.slice(0, 11).forEach(function (c) {
 				items.push({ group: "Turn into", title: c.title, ico: c.ico, run: c.run });
 			});
 		}
@@ -709,6 +756,7 @@
 			case "font": fontPopover(anchor); break;
 			case "dir": Ed.toggleDir(); break;
 			case "image": Ed.pickFiles("image"); break;
+			case "library": libraryPopover(anchor); break;
 			case "video": Ed.pickFiles("video"); break;
 			case "youtube": Ed.promptYouTube(anchor); break;
 			case "table": Ed.insertTable(); break;

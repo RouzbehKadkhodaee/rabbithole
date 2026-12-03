@@ -26,4 +26,13 @@
 			search.querySelector("input").focus();
 		}
 	});
+
+	var shelfSort = document.getElementById("shelf-sort");
+	if (shelfSort && shelfSort.form) {
+		var applyBtn = shelfSort.form.querySelector('button[type="submit"]');
+		if (applyBtn) applyBtn.hidden = true;
+		shelfSort.addEventListener("change", function () {
+			shelfSort.form.submit();
+		});
+	}
 })();

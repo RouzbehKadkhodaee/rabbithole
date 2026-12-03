@@ -135,6 +135,7 @@ func (app *application) adminLoginPost(w http.ResponseWriter, r *http.Request) {
 
 	_ = app.admin.RecordLoginEvent(ip, ua, true, "ok")
 	app.sessionManager.Put(r.Context(), "isAuthenticated", true)
+	app.sessionManager.Put(r.Context(), "sessionEpoch", app.currentSessionEpoch())
 	app.sessionManager.Put(r.Context(), "flash", "Welcome back!")
 
 	http.Redirect(w, r, "/admin/", http.StatusSeeOther)
@@ -211,6 +212,7 @@ func (app *application) adminLoginTOTPPost(w http.ResponseWriter, r *http.Reques
 	}
 	app.sessionManager.Remove(r.Context(), "totpPending")
 	app.sessionManager.Put(r.Context(), "isAuthenticated", true)
+	app.sessionManager.Put(r.Context(), "sessionEpoch", app.currentSessionEpoch())
 	app.sessionManager.Put(r.Context(), "flash", "Welcome back!")
 	_ = app.admin.RecordLoginEvent(ip, ua, true, "ok_2fa")
 
@@ -232,15 +234,21 @@ func (app *application) adminLogoutPost(w http.ResponseWriter, r *http.Request) 
 
 func (app *application) adminDashboard(w http.ResponseWriter, r *http.Request) {
 	page := pageFromQuery(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
 
 	status := r.URL.Query().Get("status")
 	switch status {
-	case models.StatusDraft, models.StatusPublished, models.StatusArchived:
+	case models.StatusDraft, models.StatusPublished, "scheduled", models.StatusArchived:
 	default:
 		status = ""
 	}
 
-	posts, total, err := app.posts.ListAll(status, page, 20)
+	posts, total, err := app.posts.ListAdmin(status, q, page, 20)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	counts, err := app.posts.AdminStatusCounts()
 	if err != nil {
 		app.serverError(w, r, err)
 		return
@@ -249,6 +257,8 @@ func (app *application) adminDashboard(w http.ResponseWriter, r *http.Request) {
 	data := app.newTemplateData(r)
 	data.Posts = posts
 	data.StatusFilter = status
+	data.Query = q
+	data.PostCounts = counts
 	data.CurrentPage = page
 	data.TotalPages = totalPages(total, 20)
 
@@ -260,6 +270,7 @@ func (app *application) adminDashboard(w http.ResponseWriter, r *http.Request) {
 
 type postForm struct {
 	Title               string `schema:"title"`
+	Slug                string `schema:"slug"`
 	Intro               string `schema:"intro"`
 	Body                string `schema:"body"`
 	Tags                string `schema:"tags"`
@@ -268,39 +279,43 @@ type postForm struct {
 	validator.Validator `schema:"-"`
 }
 
-func validatePostForm(form *postForm) {
+func (app *application) validatePostForm(form *postForm) {
 	if err := models.ValidateTags(form.Tags); err != nil {
 		form.AddFieldError("tags", err.Error())
 	}
 	form.CheckField(validator.NotBlank(form.Title), "title", "Give your post a title")
 	form.CheckField(validator.MaxChars(form.Intro, 400), "intro", "Introduction cannot be more than 400 characters")
 	form.CheckField(validator.MaxChars(form.Title, 200), "title", "Title cannot be more than 200 characters")
+	form.CheckField(validator.MaxChars(form.Slug, 191), "slug", "Slug cannot be more than 191 characters")
 	form.CheckField(utf8.RuneCountInString(form.Body) <= 2_000_000, "body", "This post is too long")
 	if strings.TrimSpace(form.PublishAt) != "" {
-		if _, err := parsePublishAt(form.PublishAt); err != nil {
+		if _, err := app.parsePublishAt(form.PublishAt); err != nil {
 			form.AddFieldError("publish_at", "Invalid publish date/time format")
 		}
 	}
 }
 
-func parsePublishAt(raw string) (sql.NullTime, error) {
+func (app *application) parsePublishAt(raw string) (sql.NullTime, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return sql.NullTime{}, nil
 	}
-	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04", "2006-01-02 15:04"} {
-		if t, err := time.Parse(layout, raw); err == nil {
+	if t, err := time.Parse(time.RFC3339, raw); err == nil {
+		return sql.NullTime{Time: t.UTC(), Valid: true}, nil
+	}
+	for _, layout := range []string{"2006-01-02T15:04", "2006-01-02 15:04"} {
+		if t, err := time.ParseInLocation(layout, raw, app.timezone()); err == nil {
 			return sql.NullTime{Time: t.UTC(), Valid: true}, nil
 		}
 	}
 	return sql.NullTime{}, fmt.Errorf("invalid timestamp")
 }
 
-func formatPublishAtInput(nt sql.NullTime) string {
+func (app *application) formatPublishAtInput(nt sql.NullTime) string {
 	if !nt.Valid {
 		return ""
 	}
-	return nt.Time.UTC().Format("2006-01-02T15:04")
+	return nt.Time.In(app.timezone()).Format("2006-01-02T15:04")
 }
 
 // cleanBody sanitizes editor HTML before it is stored. Markdown bodies
@@ -357,14 +372,14 @@ func (app *application) postFormNewPost(w http.ResponseWriter, r *http.Request) 
 	}
 
 	form.Body = cleanBody(form.Body)
-	validatePostForm(&form)
+	app.validatePostForm(&form)
 
 	if !form.Valid() {
 		app.renderEditor(w, r, http.StatusUnprocessableEntity, models.Post{}, form)
 		return
 	}
 
-	publishAt, _ := parsePublishAt(form.PublishAt)
+	publishAt, _ := app.parsePublishAt(form.PublishAt)
 
 	status := models.StatusDraft
 	if form.Action == "publish" {
@@ -381,6 +396,12 @@ func (app *application) postFormNewPost(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		app.serverError(w, r, err)
 		return
+	}
+	if strings.TrimSpace(form.Slug) != "" {
+		if _, err := app.posts.UpdateSlug(id, form.Slug); err != nil {
+			app.serverError(w, r, err)
+			return
+		}
 	}
 	if publishAt.Valid {
 		if err := app.posts.SetPublishAt(id, publishAt); err != nil {
@@ -421,10 +442,11 @@ func (app *application) postFormEdit(w http.ResponseWriter, r *http.Request) {
 
 	app.renderEditor(w, r, http.StatusOK, post, postForm{
 		Title:     post.Title,
+		Slug:      post.Slug,
 		Intro:     post.Intro,
 		Body:      post.Body,
 		Tags:      joinTagNames(post.Tags),
-		PublishAt: formatPublishAtInput(post.PublishAt),
+		PublishAt: app.formatPublishAtInput(post.PublishAt),
 	})
 }
 
@@ -469,14 +491,14 @@ func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request)
 	}
 
 	form.Body = cleanBody(form.Body)
-	validatePostForm(&form)
+	app.validatePostForm(&form)
 
 	if !form.Valid() {
 		app.renderEditor(w, r, http.StatusUnprocessableEntity, post, form)
 		return
 	}
 
-	publishAt, _ := parsePublishAt(form.PublishAt)
+	publishAt, _ := app.parsePublishAt(form.PublishAt)
 
 	if form.Action == "publish" || (post.Status == models.StatusPublished && form.Action != "unpublish" && form.Action != "archive") {
 		if err := app.publishMedia(r.Context(), form.Body); err != nil {
@@ -487,6 +509,12 @@ func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request)
 	if err := app.posts.Update(id, form.Title, form.Body, form.Tags, form.Intro); err != nil {
 		app.serverError(w, r, err)
 		return
+	}
+	if slug := strings.TrimSpace(form.Slug); slug != "" && slug != post.Slug {
+		if _, err := app.posts.UpdateSlug(id, slug); err != nil {
+			app.serverError(w, r, err)
+			return
+		}
 	}
 	if err := app.posts.SetPublishAt(id, publishAt); err != nil {
 		app.serverError(w, r, err)
@@ -615,7 +643,8 @@ func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		return
 	}
-	publishAt, _ := parsePublishAt(r.PostFormValue("publish_at"))
+	publishAt, _ := app.parsePublishAt(r.PostFormValue("publish_at"))
+	customSlug := strings.TrimSpace(r.PostFormValue("slug"))
 	id, _ := strconv.Atoi(r.PostFormValue("id"))
 
 	if id == 0 {
@@ -625,6 +654,9 @@ func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = newID
+		if customSlug != "" {
+			_, _ = app.posts.UpdateSlug(id, customSlug)
+		}
 		if publishAt.Valid {
 			_ = app.posts.SetPublishAt(id, publishAt)
 		}
@@ -647,6 +679,9 @@ func (app *application) postAutosave(w http.ResponseWriter, r *http.Request) {
 		if err := app.posts.Update(id, title, body, tags, intro); err != nil {
 			app.serverError(w, r, err)
 			return
+		}
+		if customSlug != "" && customSlug != post.Slug {
+			_, _ = app.posts.UpdateSlug(id, customSlug)
 		}
 		if err := app.posts.SetPublishAt(id, publishAt); err != nil {
 			app.serverError(w, r, err)
@@ -697,9 +732,9 @@ func extendDeadlines(w http.ResponseWriter) {
 
 // mediaUpload stores an uploaded image or video under a content-hash name,
 // generates responsive/WebP variants, and responds with its public URL.
+// Heavy multipart parsing, image decoding, resizing, and video hashing run
+// lock-free so concurrent autosaves are never stalled by slow uploads.
 func (app *application) mediaUpload(w http.ResponseWriter, r *http.Request) {
-	app.contentMu.Lock()
-	defer app.contentMu.Unlock()
 	extendDeadlines(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxVideoSize+(1<<20))
 
@@ -761,19 +796,23 @@ func (app *application) mediaUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		name := base + finalExt
 
+		variants := media.GenerateVariants(processed.Data, finalExt, processed.NewW)
+
+		app.contentMu.Lock()
 		exists, err := app.store.Exists(ctx, name)
 		if err != nil {
+			app.contentMu.Unlock()
 			app.serverError(w, r, err)
 			return
 		}
 		if !exists {
 			if err := app.store.Put(ctx, name, storage.ContentTypeByExt(name), processed.Data); err != nil {
+				app.contentMu.Unlock()
 				app.serverError(w, r, err)
 				return
 			}
 			app.markMediaPresent(name)
 
-			variants := media.GenerateVariants(processed.Data, finalExt, processed.NewW)
 			var storedKeys []string
 			for _, v := range variants {
 				vKey := base + v.Suffix
@@ -789,6 +828,7 @@ func (app *application) mediaUpload(w http.ResponseWriter, r *http.Request) {
 		} else {
 			app.markMediaPresent(name)
 		}
+		app.contentMu.Unlock()
 
 		result["url"] = "/media/" + name
 		result["width"] = processed.NewW
@@ -834,25 +874,30 @@ func (app *application) mediaUpload(w http.ResponseWriter, r *http.Request) {
 		base := hex.EncodeToString(h.Sum(nil))[:16]
 		name := base + "." + detected
 
+		app.contentMu.Lock()
 		exists, err := app.store.Exists(ctx, name)
 		if err != nil {
+			app.contentMu.Unlock()
 			app.serverError(w, r, err)
 			return
 		}
 		if !exists {
 			f, err := os.Open(tmpName)
 			if err != nil {
+				app.contentMu.Unlock()
 				app.serverError(w, r, err)
 				return
 			}
 			err = app.store.PutReader(ctx, name, storage.ContentTypeByExt(name), f, size)
 			f.Close()
 			if err != nil {
+				app.contentMu.Unlock()
 				app.serverError(w, r, err)
 				return
 			}
 		}
 		app.markMediaPresent(name)
+		app.contentMu.Unlock()
 		result["url"] = "/media/" + name
 	}
 

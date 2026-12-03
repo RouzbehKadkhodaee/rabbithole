@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"html/template"
 	"net/http"
 	"path"
@@ -65,14 +66,47 @@ func (app *application) listLibraryAssets(ctx context.Context) ([]mediaLibraryIt
 		grouped[base] = append(grouped[base], o.Key)
 	}
 
-	bodies, err := app.allMediaBodies()
-	if err != nil {
-		return nil, 0, nil, err
+	type sourceRef struct {
+		label, url string
+		refs       map[string]bool
+	}
+	var sources []sourceRef
+	if app.posts != nil {
+		if postRefs, err := app.posts.AllMediaRefs(); err == nil {
+			for _, pr := range postRefs {
+				r := app.mediaReferences(pr.Body)
+				if len(r) > 0 {
+					title := strings.TrimSpace(pr.Title)
+					if title == "" {
+						title = "Untitled post"
+					}
+					sources = append(sources, sourceRef{label: title, url: fmt.Sprintf("/admin/posts/%d/edit", pr.ID), refs: r})
+				}
+			}
+		}
+	}
+	if app.library != nil {
+		if libRefs, err := app.library.MediaRefs(); err == nil {
+			for _, lr := range libRefs {
+				r := app.mediaReferences(lr.CoverURL)
+				if len(r) > 0 {
+					sources = append(sources, sourceRef{label: lr.Title + " (shelf)", url: fmt.Sprintf("/admin/shelf/%d/edit", lr.ID), refs: r})
+				}
+			}
+		}
+	}
+	if app.admin != nil {
+		if pages, err := app.loadSitePages(); err == nil {
+			r := app.mediaReferences(pages.mediaBody())
+			if len(r) > 0 {
+				sources = append(sources, sourceRef{label: "Site pages", url: "/admin/site-pages", refs: r})
+			}
+		}
 	}
 
 	refs := make(map[string]bool)
-	for _, body := range bodies {
-		for key := range app.mediaReferences(body) {
+	for _, src := range sources {
+		for key := range src.refs {
 			refs[key] = true
 		}
 	}
@@ -83,6 +117,14 @@ func (app *application) listLibraryAssets(ctx context.Context) ([]mediaLibraryIt
 			info = byKey[keys[0]]
 		}
 		inUse := bodyUsesGroup(refs, keys)
+		var usedBy []mediaUsage
+		if inUse {
+			for _, src := range sources {
+				if bodyUsesGroup(src.refs, keys) {
+					usedBy = append(usedBy, mediaUsage{Label: src.label, URL: src.url})
+				}
+			}
+		}
 
 		kind := "image"
 		ext := strings.ToLower(path.Ext(base))
@@ -106,6 +148,7 @@ func (app *application) listLibraryAssets(ctx context.Context) ([]mediaLibraryIt
 			VariantCount: len(keys) - 1,
 			InUse:        inUse,
 			IsOrphan:     !inUse,
+			UsedBy:       usedBy,
 		})
 	}
 
@@ -123,19 +166,65 @@ func (app *application) adminMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	unused := 0
+	filter := r.URL.Query().Get("filter")
+	switch filter {
+	case "used", "unused":
+	default:
+		filter = ""
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	qLower := strings.ToLower(q)
+
+	unused, inUse := 0, 0
+	filtered := make([]mediaLibraryItem, 0, len(items))
 	for _, it := range items {
 		if it.IsOrphan {
 			unused++
+		} else {
+			inUse++
 		}
+		if filter == "used" && !it.InUse {
+			continue
+		}
+		if filter == "unused" && !it.IsOrphan {
+			continue
+		}
+		if qLower != "" && !strings.Contains(strings.ToLower(it.Key), qLower) {
+			continue
+		}
+		filtered = append(filtered, it)
 	}
 
 	data := app.newTemplateData(r)
-	data.MediaItems = items
+	data.MediaItems = filtered
 	data.MediaTotal = totalBytes
+	data.MediaInUseCount = inUse
 	data.UnusedCount = unused
+	data.MediaFilter = filter
+	data.Query = q
 
 	app.render(w, r, http.StatusOK, "media.tmpl", data)
+}
+
+func (app *application) adminMediaList(w http.ResponseWriter, r *http.Request) {
+	items, _, _, err := app.listLibraryAssets(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	type jsonMedia struct {
+		Key  string `json:"key"`
+		URL  string `json:"url"`
+		Size string `json:"size"`
+	}
+	out := make([]jsonMedia, 0, len(items))
+	for _, it := range items {
+		if it.Kind != "image" {
+			continue
+		}
+		out = append(out, jsonMedia{Key: it.Key, URL: "/media/" + it.Key, Size: it.Size})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (app *application) adminMediaDelete(w http.ResponseWriter, r *http.Request) {
@@ -229,6 +318,9 @@ func (app *application) renderSecurity(w http.ResponseWriter, r *http.Request, s
 		app.serverError(w, r, err)
 		return
 	}
+	for n := range events {
+		events[n].Created = events[n].Created.In(app.timezone())
+	}
 
 	enabled, _ := app.isTOTPEnabled()
 
@@ -262,8 +354,18 @@ func (app *application) adminSecurityPassword(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	limitKey := "sec:" + app.clientIP(r)
+	if ok, wait := app.loginLimiter.allow(limitKey); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		form.AddFieldError("current_password", fmt.Sprintf("Too many attempts. Try again in %d minutes.", int(wait.Minutes())+1))
+		form.CurrentPassword, form.NewPassword, form.ConfirmPassword = "", "", ""
+		app.renderSecurity(w, r, http.StatusTooManyRequests, form, app.sessionManager.GetString(r.Context(), "totpSetupSecret"))
+		return
+	}
+
 	form.CheckField(validator.NotBlank(form.CurrentPassword), "current_password", "Enter your current password")
 	if form.Valid() && !app.verifyAdminPassword(form.CurrentPassword) {
+		app.loginLimiter.fail(limitKey)
 		form.AddFieldError("current_password", "Current password is incorrect")
 	}
 	form.CheckField(validator.MinChars(form.NewPassword, 8), "new_password", "New password must be at least 8 characters")
@@ -276,6 +378,7 @@ func (app *application) adminSecurityPassword(w http.ResponseWriter, r *http.Req
 		app.renderSecurity(w, r, http.StatusUnprocessableEntity, form, app.sessionManager.GetString(r.Context(), "totpSetupSecret"))
 		return
 	}
+	app.loginLimiter.reset(limitKey)
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(form.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
@@ -286,8 +389,33 @@ func (app *application) adminSecurityPassword(w http.ResponseWriter, r *http.Req
 		app.serverError(w, r, err)
 		return
 	}
+	if err := app.sessionManager.RenewToken(r.Context()); err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	epoch, err := app.bumpSessionEpoch()
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	app.sessionManager.Put(r.Context(), "sessionEpoch", epoch)
 
-	app.sessionManager.Put(r.Context(), "flash", "Password updated (stored as bcrypt hash).")
+	app.sessionManager.Put(r.Context(), "flash", "Password updated and all other sessions signed out.")
+	http.Redirect(w, r, "/admin/security", http.StatusSeeOther)
+}
+
+func (app *application) adminSecurityLogoutAll(w http.ResponseWriter, r *http.Request) {
+	if err := app.sessionManager.RenewToken(r.Context()); err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	epoch, err := app.bumpSessionEpoch()
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	app.sessionManager.Put(r.Context(), "sessionEpoch", epoch)
+	app.sessionManager.Put(r.Context(), "flash", "All other sessions have been signed out.")
 	http.Redirect(w, r, "/admin/security", http.StatusSeeOther)
 }
 
@@ -308,12 +436,22 @@ func (app *application) adminSecurityTOTPEnable(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	code := strings.TrimSpace(r.PostFormValue("code"))
-	if !totp.Verify(secret, code, time.Now()) {
-		app.sessionManager.Put(r.Context(), "flash", "Invalid 6-digit code — please try again.")
+	limitKey := "sec:" + app.clientIP(r)
+	if ok, wait := app.loginLimiter.allow(limitKey); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		app.sessionManager.Put(r.Context(), "flash_error", fmt.Sprintf("Too many attempts. Try again in %d minutes.", int(wait.Minutes())+1))
 		http.Redirect(w, r, "/admin/security", http.StatusSeeOther)
 		return
 	}
+
+	code := strings.TrimSpace(r.PostFormValue("code"))
+	if !totp.Verify(secret, code, time.Now()) {
+		app.loginLimiter.fail(limitKey)
+		app.sessionManager.Put(r.Context(), "flash_error", "Invalid 6-digit code — please try again.")
+		http.Redirect(w, r, "/admin/security", http.StatusSeeOther)
+		return
+	}
+	app.loginLimiter.reset(limitKey)
 
 	if err := app.admin.SetSetting("totp_secret", secret); err != nil {
 		app.serverError(w, r, err)
@@ -330,12 +468,22 @@ func (app *application) adminSecurityTOTPEnable(w http.ResponseWriter, r *http.R
 }
 
 func (app *application) adminSecurityTOTPDisable(w http.ResponseWriter, r *http.Request) {
-	pw := r.PostFormValue("password")
-	if !app.verifyAdminPassword(pw) {
-		app.sessionManager.Put(r.Context(), "flash", "Password was incorrect — 2FA stayed enabled.")
+	limitKey := "sec:" + app.clientIP(r)
+	if ok, wait := app.loginLimiter.allow(limitKey); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		app.sessionManager.Put(r.Context(), "flash_error", fmt.Sprintf("Too many attempts. Try again in %d minutes.", int(wait.Minutes())+1))
 		http.Redirect(w, r, "/admin/security", http.StatusSeeOther)
 		return
 	}
+
+	pw := r.PostFormValue("password")
+	if !app.verifyAdminPassword(pw) {
+		app.loginLimiter.fail(limitKey)
+		app.sessionManager.Put(r.Context(), "flash_error", "Password was incorrect — 2FA stayed enabled.")
+		http.Redirect(w, r, "/admin/security", http.StatusSeeOther)
+		return
+	}
+	app.loginLimiter.reset(limitKey)
 
 	_ = app.admin.DeleteSetting("totp_enabled")
 	_ = app.admin.DeleteSetting("totp_secret")

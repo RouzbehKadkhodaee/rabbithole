@@ -19,6 +19,12 @@ func TestSlugifyAndScheduleHelpers(t *testing.T) {
 	if got := slugify("سلام دنیا"); got != "سلام-دنیا" {
 		t.Errorf("persian slugify = %q", got)
 	}
+	if got := cachedPlainBody(9999, "<p>Hello <strong>world</strong></p>"); got != "Hello world" {
+		t.Errorf("cachedPlainBody = %q", got)
+	}
+	if got := cachedPlainBody(9999, "<p>Updated <em>text</em></p>"); got != "Updated text" {
+		t.Errorf("cachedPlainBody did not invalidate on body change: %q", got)
+	}
 
 	future := Post{Status: StatusPublished, PublishAt: sql.NullTime{Time: time.Now().UTC().Add(time.Hour), Valid: true}}
 	if !future.IsScheduled() {

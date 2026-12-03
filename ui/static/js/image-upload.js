@@ -5,6 +5,8 @@ document.querySelectorAll("[data-image-upload]").forEach(function (field) {
 	var url = field.querySelector("[data-image-url]");
 	var preview = field.querySelector("[data-image-preview]");
 	var remove = field.querySelector("[data-image-remove]");
+	var libraryBtn = field.querySelector("[data-image-library]");
+	var picker = field.querySelector("[data-image-picker]");
 	var status = field.querySelector("[data-image-status]");
 	var submit = form.querySelector('button[type="submit"]');
 
@@ -19,6 +21,43 @@ document.querySelectorAll("[data-image-upload]").forEach(function (field) {
 		showImage("");
 		status.textContent = "Image removed. Save to apply.";
 	});
+
+	if (libraryBtn && picker) {
+		libraryBtn.addEventListener("click", async function () {
+			if (!picker.hidden) { picker.hidden = true; return; }
+			picker.textContent = "Loading library…";
+			picker.hidden = false;
+			try {
+				var res = await fetch("/admin/media/list", { headers: { "Accept": "application/json" } });
+				if (!res.ok) throw new Error(res.status);
+				var items = await res.json();
+				picker.textContent = "";
+				if (!items.length) {
+					picker.textContent = "No uploaded images yet.";
+					return;
+				}
+				items.slice(0, 36).forEach(function (item) {
+					var btn = document.createElement("button");
+					btn.type = "button";
+					btn.className = "library-pick-item";
+					btn.title = item.key + " (" + item.size + ")";
+					var img = document.createElement("img");
+					img.src = item.url;
+					img.alt = item.key;
+					img.loading = "lazy";
+					btn.appendChild(img);
+					btn.addEventListener("click", function () {
+						showImage(item.url);
+						picker.hidden = true;
+						status.textContent = "Image ready. Save to apply.";
+					});
+					picker.appendChild(btn);
+				});
+			} catch (e) {
+				picker.textContent = "Could not load media library.";
+			}
+		});
+	}
 
 	file.addEventListener("change", async function () {
 		var selected = file.files[0];

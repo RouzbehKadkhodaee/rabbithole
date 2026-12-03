@@ -8,7 +8,7 @@
 		<div class="field">
 			<label for="code">Authenticator code</label>
 			{{with .Form.FieldErrors.code}}<p class="error" role="alert">{{.}}</p>{{end}}
-			<input type="text" name="code" id="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" maxlength="6" autofocus>
+			<input type="text" name="code" id="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" maxlength="6" autofocus data-totp-auto>
 		</div>
 		<div class="field">
 			<button type="submit" class="button primary">Verify</button>
@@ -16,3 +16,4 @@
 		</div>
 	</form>
 {{end}}
+{{define "scripts"}}<script src="/static/js/admin.js?v={{.AssetVersion}}" defer></script>{{end}}

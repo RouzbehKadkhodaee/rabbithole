@@ -388,7 +388,7 @@ func (app *application) adminProgressUpdate(w http.ResponseWriter, r *http.Reque
 	}
 	old := i
 	fail := func(msg string) {
-		app.sessionManager.Put(r.Context(), "flash", msg)
+		app.sessionManager.Put(r.Context(), "flash_error", msg)
 		draft := url.Values{}
 		for _, key := range []string{"id", "progress", "status", "rating", "note", "note_public", "spoiler"} {
 			if r.PostForm.Has(key) {

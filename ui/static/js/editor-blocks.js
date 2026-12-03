@@ -277,6 +277,17 @@
 		return false;
 	}
 
+	Ed.preserveManualDirs = function () {
+		Array.prototype.forEach.call(editor.children, function (el) {
+			if (Ed.isObject(el) || el.tagName === "PRE") return;
+			var cur = el.getAttribute("dir");
+			if (!cur) return;
+			if ((cur === "rtl") !== isRTLFirst(el.textContent || "")) {
+				el.setAttribute("data-dir-manual", "1");
+			}
+		});
+	};
+
 	Ed.syncAutoDir = function () {
 		Array.prototype.forEach.call(editor.children, function (el) {
 			if (Ed.isObject(el) || el.tagName === "PRE" || el.hasAttribute("data-dir-manual")) return;

@@ -1,6 +1,6 @@
 {{define "authorNote"}}
 {{if .Pages.Author}}<aside class="author-note" aria-label="About the author">
-	{{if .HasAvatar}}<img class="avatar author-avatar" src="/avatar" alt="" width="56" height="56" loading="lazy" decoding="async">{{end}}
+	{{if .HasAvatar}}<img class="avatar author-avatar" src="/avatar{{if .AvatarVersion}}?v={{.AvatarVersion}}{{end}}" alt="" width="56" height="56" loading="lazy" decoding="async">{{end}}
 	<div>
 		<p class="eyebrow">Written by</p>
 		<h2 dir="auto">{{.Pages.Author}}</h2>

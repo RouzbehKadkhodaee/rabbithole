@@ -47,8 +47,12 @@ func (app *application) render(w http.ResponseWriter, r *http.Request, status in
 // newTemplateData returns a templateData struct initialized with the
 // data that every page needs.
 func (app *application) newTemplateData(r *http.Request) templateData {
-	_, avatarErr := os.Stat(app.avatarPath())
+	avatarInfo, avatarErr := os.Stat(app.avatarPath())
 	hasAvatar := avatarErr == nil
+	avatarVersion := ""
+	if hasAvatar {
+		avatarVersion = strconv.FormatInt(avatarInfo.ModTime().Unix(), 10)
+	}
 
 	data := templateData{
 		CurrentYear:     time.Now().In(app.timezone()).Year(),
@@ -63,8 +67,10 @@ func (app *application) newTemplateData(r *http.Request) templateData {
 		Description:     app.siteDescription,
 		Path:            r.URL.Path,
 		Flash:           app.sessionManager.PopString(r.Context(), "flash"),
+		FlashError:      app.sessionManager.PopString(r.Context(), "flash_error"),
 		IsAdmin:         app.isAuthenticated(r),
 		HasAvatar:       hasAvatar,
+		AvatarVersion:   avatarVersion,
 		AssetVersion:    app.assetVersion,
 	}
 

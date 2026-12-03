@@ -200,6 +200,27 @@ func (m *PostModel) SetPublishAt(id int, at sql.NullTime) error {
 	return err
 }
 
+// UpdateSlug sets a custom unique slug on an existing post.
+func (m *PostModel) UpdateSlug(id int, rawSlug string) (string, error) {
+	tx, err := m.DB.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+
+	slug, err := uniqueSlug(tx, "posts", slugify(rawSlug), id)
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(`UPDATE posts SET slug = ?, updated = UTC_TIMESTAMP() WHERE id = ?`, slug, id); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return slug, nil
+}
+
 func (m *PostModel) Delete(id int) error {
 	// post_tags rows cascade; afterwards drop any tags that no longer
 	// belong to any post.
@@ -293,6 +314,81 @@ func (m *PostModel) ListAll(status string, page, perPage int) ([]Post, int, erro
 		SELECT id, title, intro, slug, body, status, created, updated, published_at, publish_at
 		FROM posts`+where+`
 		ORDER BY updated DESC, id DESC
+		LIMIT ? OFFSET ?`, append(args, perPage, (page-1)*perPage)...)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if err := attachTags(m.DB, posts); err != nil {
+		return nil, 0, err
+	}
+
+	return posts, total, nil
+}
+
+type PostCounts struct {
+	All, Draft, Published, Scheduled, Archived int
+}
+
+// AdminStatusCounts returns post totals grouped by admin dashboard tab.
+func (m *PostModel) AdminStatusCounts() (PostCounts, error) {
+	var c PostCounts
+	err := m.DB.QueryRow(`
+		SELECT
+			COUNT(*),
+			COALESCE(SUM(status = 'draft'), 0),
+			COALESCE(SUM(status = 'published' AND (publish_at IS NULL OR publish_at <= UTC_TIMESTAMP())), 0),
+			COALESCE(SUM(status = 'published' AND publish_at > UTC_TIMESTAMP()), 0),
+			COALESCE(SUM(status = 'archived'), 0)
+		FROM posts`).Scan(&c.All, &c.Draft, &c.Published, &c.Scheduled, &c.Archived)
+	return c, err
+}
+
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
+// ListAdmin returns a page of posts filtered by admin tab status (all, draft,
+// published, scheduled, archived) and an optional title/tag search query.
+func (m *PostModel) ListAdmin(status, query string, page, perPage int) ([]Post, int, error) {
+	var conds []string
+	var args []any
+
+	switch status {
+	case StatusDraft:
+		conds = append(conds, "p.status = 'draft'")
+	case StatusPublished:
+		conds = append(conds, "p.status = 'published' AND (p.publish_at IS NULL OR p.publish_at <= UTC_TIMESTAMP())")
+	case "scheduled":
+		conds = append(conds, "p.status = 'published' AND p.publish_at > UTC_TIMESTAMP()")
+	case StatusArchived:
+		conds = append(conds, "p.status = 'archived'")
+	}
+
+	if q := strings.TrimSpace(query); q != "" {
+		pat := "%" + escapeLike(q) + "%"
+		conds = append(conds, `(p.title LIKE ? ESCAPE '\\' OR EXISTS (
+			SELECT 1 FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
+			WHERE pt.post_id = p.id AND t.name LIKE ? ESCAPE '\\'
+		))`)
+		args = append(args, pat, pat)
+	}
+
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
+	}
+
+	var total int
+	if err := m.DB.QueryRow(`SELECT COUNT(*) FROM posts p`+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	posts, err := m.queryPosts(`
+		SELECT p.id, p.title, p.intro, p.slug, p.body, p.status, p.created, p.updated, p.published_at, p.publish_at
+		FROM posts p`+where+`
+		ORDER BY p.updated DESC, p.id DESC
 		LIMIT ? OFFSET ?`, append(args, perPage, (page-1)*perPage)...)
 	if err != nil {
 		return nil, 0, err
@@ -506,6 +602,31 @@ func (m *PostModel) AllBodies() ([]string, error) {
 		bodies = append(bodies, b)
 	}
 	return bodies, rows.Err()
+}
+
+type PostMediaRef struct {
+	ID    int
+	Title string
+	Body  string
+}
+
+// AllMediaRefs returns ID, title, and body of every post for media usage attribution.
+func (m *PostModel) AllMediaRefs() ([]PostMediaRef, error) {
+	rows, err := m.DB.Query(`SELECT id, title, body FROM posts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var refs []PostMediaRef
+	for rows.Next() {
+		var r PostMediaRef
+		if err := rows.Scan(&r.ID, &r.Title, &r.Body); err != nil {
+			return nil, err
+		}
+		refs = append(refs, r)
+	}
+	return refs, rows.Err()
 }
 
 // --------------------------------------------------------------------

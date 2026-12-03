@@ -2,14 +2,46 @@ package models
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
 	"lets.go/internal/markdown"
 )
+
+type searchTextEntry struct {
+	hash [sha256.Size]byte
+	text string
+}
+
+var searchBodyCache = struct {
+	mu sync.RWMutex
+	m  map[int]searchTextEntry
+}{m: make(map[int]searchTextEntry)}
+
+func cachedPlainBody(postID int, source string) string {
+	sum := sha256.Sum256([]byte(source))
+	searchBodyCache.mu.RLock()
+	entry, ok := searchBodyCache.m[postID]
+	searchBodyCache.mu.RUnlock()
+	if ok && entry.hash == sum {
+		return entry.text
+	}
+
+	plain := markdown.TextOfHTML(markdown.RenderEditable(source))
+
+	searchBodyCache.mu.Lock()
+	if len(searchBodyCache.m) >= 500 {
+		clear(searchBodyCache.m)
+	}
+	searchBodyCache.m[postID] = searchTextEntry{hash: sum, text: plain}
+	searchBodyCache.mu.Unlock()
+	return plain
+}
 
 type SearchPart struct {
 	Text  string
@@ -65,7 +97,7 @@ func (m *PostModel) Search(ctx context.Context, query string, page, perPage int)
 		}
 
 		tags := strings.Join(names, " · ")
-		body := markdown.TextOfHTML(markdown.RenderEditable(source))
+		body := cachedPlainBody(hit.ID, source)
 		fields := []struct {
 			text   string
 			weight int
@@ -92,12 +124,15 @@ func (m *PostModel) Search(ctx context.Context, query string, page, perPage int)
 			continue
 		}
 		hit.Title = searchParts(title, terms, 200)
+		introMatches := matchCount(fields[2].text, terms)
+		bodyMatches := matchCount(fields[3].text, terms)
+		tagMatches := matchCount(fields[1].text, terms)
 		switch {
-		case firstMatch(fields[2].text, terms) >= 0:
+		case introMatches > 0 && introMatches >= bodyMatches && introMatches >= tagMatches:
 			hit.Snippet = searchParts(intro, terms, 180)
-		case firstMatch(fields[3].text, terms) >= 0:
+		case bodyMatches > 0 && bodyMatches >= tagMatches:
 			hit.Snippet = searchParts(body, terms, 180)
-		case firstMatch(fields[1].text, terms) >= 0:
+		case tagMatches > 0:
 			hit.Snippet = searchParts(tags, terms, 180)
 			hit.SnippetSource = "Tags"
 		case intro != "":
@@ -139,6 +174,16 @@ func searchRune(r rune) rune {
 
 func normalizeSearch(text string) string {
 	return strings.Map(searchRune, text)
+}
+
+func matchCount(text string, terms []string) int {
+	n := 0
+	for _, term := range terms {
+		if strings.Contains(text, term) {
+			n++
+		}
+	}
+	return n
 }
 
 func firstMatch(text string, terms []string) int {

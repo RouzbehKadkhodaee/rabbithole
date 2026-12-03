@@ -199,3 +199,61 @@ func TestLegacyHomePaginationRedirect(t *testing.T) {
 		t.Fatalf("status=%d location=%s", w.Code, w.Header().Get("Location"))
 	}
 }
+
+func TestSessionEpochAndTimezoneScheduling(t *testing.T) {
+	loc, err := time.LoadLocation("Asia/Tehran")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sm := scs.New()
+	app := &application{location: loc, sessionManager: sm}
+
+	// Parsing a local datetime string converts from SiteTimeZone (UTC+3:30) to UTC.
+	parsed, err := app.parsePublishAt("2026-12-03T15:30")
+	if err != nil || !parsed.Valid || parsed.Time.UTC().Format("2006-01-02T15:04") != "2026-12-03T12:00" {
+		t.Fatalf("parsePublishAt=%v err=%v", parsed, err)
+	}
+	if formatted := app.formatPublishAtInput(parsed); formatted != "2026-12-03T15:30" {
+		t.Fatalf("formatPublishAtInput=%q", formatted)
+	}
+
+	// Bumping sessionEpoch invalidates sessions carrying an older epoch.
+	var authenticated bool
+	var bumped bool
+	h := sm.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/login" {
+			sm.Put(r.Context(), "isAuthenticated", true)
+			sm.Put(r.Context(), "sessionEpoch", app.currentSessionEpoch())
+			return
+		}
+		if r.URL.Path == "/bump" {
+			_, _ = app.bumpSessionEpoch()
+			bumped = true
+			return
+		}
+		authenticated = app.isAuthenticated(r)
+	}))
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/login", nil))
+	cookie := rr.Result().Cookies()[0]
+
+	req := httptest.NewRequest(http.MethodGet, "/check", nil)
+	req.AddCookie(cookie)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if !authenticated {
+		t.Fatal("expected session to be authenticated before epoch bump")
+	}
+
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/bump", nil))
+	if !bumped {
+		t.Fatal("bump did not execute")
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/check", nil)
+	req2.AddCookie(cookie)
+	h.ServeHTTP(httptest.NewRecorder(), req2)
+	if authenticated {
+		t.Fatal("expected session to be invalidated after epoch bump")
+	}
+}

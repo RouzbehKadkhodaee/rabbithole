@@ -6,11 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
 func (app *application) buildCSP(isAdmin bool) string {
-	imgSrc := "'self' https: data: blob:"
+	imgSrc := "'self' https: blob:"
+	if isAdmin {
+		imgSrc = "'self' https: data: blob:"
+	}
 	mediaSrc := "'self' blob:"
 	frameSrc := "https://www.youtube-nocookie.com"
 
@@ -136,8 +140,38 @@ func wantsJSON(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "application/json")
 }
 
+func (app *application) loadSessionEpoch() {
+	if app.admin == nil {
+		return
+	}
+	raw, err := app.admin.GetSetting("session_epoch")
+	if err != nil || raw == "" {
+		return
+	}
+	if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v >= 0 {
+		app.sessionEpoch.Store(v)
+	}
+}
+
+func (app *application) currentSessionEpoch() int64 {
+	return app.sessionEpoch.Load()
+}
+
+func (app *application) bumpSessionEpoch() (int64, error) {
+	next := app.sessionEpoch.Add(1)
+	if app.admin != nil {
+		if err := app.admin.SetSetting("session_epoch", strconv.FormatInt(next, 10)); err != nil {
+			return next, err
+		}
+	}
+	return next, nil
+}
+
 func (app *application) isAuthenticated(r *http.Request) bool {
-	return app.sessionManager.GetBool(r.Context(), "isAuthenticated")
+	if !app.sessionManager.GetBool(r.Context(), "isAuthenticated") {
+		return false
+	}
+	return app.sessionManager.GetInt64(r.Context(), "sessionEpoch") == app.currentSessionEpoch()
 }
 
 // csrfProtect rejects any state-changing request that does not carry

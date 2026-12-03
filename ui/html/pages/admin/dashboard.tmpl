@@ -1,6 +1,7 @@
 {{define "title"}}Admin · Posts{{end}}
 
 {{define "main"}}
+	{{template "adminNav" .}}
 	<div class="admin-header">
 		<h1>Posts</h1>
 		<div class="admin-header-actions">
@@ -22,12 +23,20 @@
 		</div>
 	</div>
 
-	<nav class="tabs" aria-label="Filter posts">
-		<a href="/admin/" {{if eq .StatusFilter ""}}class="live" aria-current="page"{{end}}>All</a>
-		<a href="/admin/?status=draft" {{if eq .StatusFilter "draft"}}class="live" aria-current="page"{{end}}>Drafts</a>
-		<a href="/admin/?status=published" {{if eq .StatusFilter "published"}}class="live" aria-current="page"{{end}}>Published</a>
-		<a href="/admin/?status=archived" {{if eq .StatusFilter "archived"}}class="live" aria-current="page"{{end}}>Archived</a>
-	</nav>
+	<div class="admin-toolbar">
+		<nav class="tabs" aria-label="Filter posts">
+			<a href="/admin/{{if .Query}}?q={{.Query}}{{end}}" {{if eq .StatusFilter ""}}class="live" aria-current="page"{{end}}>All <span class="filter-count">{{.PostCounts.All}}</span></a>
+			<a href="/admin/?status=draft{{if .Query}}&amp;q={{.Query}}{{end}}" {{if eq .StatusFilter "draft"}}class="live" aria-current="page"{{end}}>Drafts <span class="filter-count">{{.PostCounts.Draft}}</span></a>
+			<a href="/admin/?status=published{{if .Query}}&amp;q={{.Query}}{{end}}" {{if eq .StatusFilter "published"}}class="live" aria-current="page"{{end}}>Published <span class="filter-count">{{.PostCounts.Published}}</span></a>
+			<a href="/admin/?status=scheduled{{if .Query}}&amp;q={{.Query}}{{end}}" {{if eq .StatusFilter "scheduled"}}class="live" aria-current="page"{{end}}>Scheduled <span class="filter-count">{{.PostCounts.Scheduled}}</span></a>
+			<a href="/admin/?status=archived{{if .Query}}&amp;q={{.Query}}{{end}}" {{if eq .StatusFilter "archived"}}class="live" aria-current="page"{{end}}>Archived <span class="filter-count">{{.PostCounts.Archived}}</span></a>
+		</nav>
+		<form action="/admin/" method="GET" class="admin-filter-form" role="search">
+			{{if .StatusFilter}}<input type="hidden" name="status" value="{{.StatusFilter}}">{{end}}
+			<input type="search" name="q" value="{{.Query}}" placeholder="Filter by title or tag…" aria-label="Filter posts" dir="auto">
+			{{if .Query}}<a class="button ghost" href="/admin/{{if .StatusFilter}}?status={{.StatusFilter}}{{end}}">Clear</a>{{end}}
+		</form>
+	</div>
 
 	{{if .Posts}}
 		<ul class="admin-list">
@@ -48,12 +57,16 @@
 					<details class="admin-menu" name="admin-actions">
 						<summary class="button" aria-label="Actions for {{.Title}}" title="Post actions">{{template "moreIcon" .}}</summary>
 						<div class="admin-menu-panel">
+							<a class="admin-menu-action" href="/admin/posts/{{.ID}}/edit">Edit</a>
+							{{if and (eq .Status "published") (not .IsScheduled)}}
+								<a class="admin-menu-action" href="/post/{{.Slug}}">View</a>
+								<button class="admin-menu-action" type="button" data-copy-url="/post/{{.Slug}}">Copy link</button>
+							{{end}}
 							<form action="/admin/posts/{{.ID}}/status" method="POST">
 								<input type="hidden" name="_csrf" value="{{$.CSRF}}">
 								{{if eq .Status "draft"}}
 									<button class="admin-menu-action" name="action" value="publish">Publish</button>
 								{{else if eq .Status "published"}}
-									{{if not .IsScheduled}}<a class="admin-menu-action" href="/post/{{.Slug}}">View</a>{{end}}
 									<button class="admin-menu-action" name="action" value="unpublish">Unpublish</button>
 									<button class="admin-menu-action" name="action" value="archive">Archive</button>
 								{{else}}
@@ -71,7 +84,11 @@
 			{{end}}
 		</ul>
 	{{else}}
-		<p class="empty"><span aria-hidden="true">✍️</span> A blank page awaits. <a href="/admin/posts/new">Write the first one →</a></p>
+		{{if .Query}}
+			<p class="empty">No posts matching “{{.Query}}”.</p>
+		{{else}}
+			<p class="empty"><span aria-hidden="true">✍️</span> A blank page awaits. <a href="/admin/posts/new">Write the first one →</a></p>
+		{{end}}
 	{{end}}
 
 	{{template "pagination" .}}

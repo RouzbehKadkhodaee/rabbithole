@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"html/template"
 	"io/fs"
+	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,9 +27,11 @@ type templateData struct {
 	OGImage                                                           string
 	Path                                                              string
 	Flash                                                             string
+	FlashError                                                        string
 	CSRF                                                              string
 	IsAdmin                                                           bool
 	HasAvatar                                                         bool
+	AvatarVersion                                                     string
 	AssetVersion                                                      string
 	Description                                                       string
 	ContactEmail, GitHubURL, SiteIcon, SiteTimeZone                   string
@@ -67,15 +71,18 @@ type templateData struct {
 	SortFilter                string
 	ShelfKinds, ShelfStatuses []shelfFilter
 	ShowPostUpdated           bool
+	PostCounts                models.PostCounts
 
 	// Media library and security pages
-	MediaItems  []mediaLibraryItem
-	MediaTotal  int64
-	UnusedCount int
-	LoginEvents []models.LoginEvent
-	TOTPEnabled bool
-	TOTPQR      template.URL
-	TOTPSecret  string
+	MediaItems      []mediaLibraryItem
+	MediaTotal      int64
+	MediaInUseCount int
+	UnusedCount     int
+	MediaFilter     string
+	LoginEvents     []models.LoginEvent
+	TOTPEnabled     bool
+	TOTPQR          template.URL
+	TOTPSecret      string
 
 	ErrorStatus  int
 	ErrorTitle   string
@@ -87,6 +94,11 @@ type templateData struct {
 	Form any
 }
 
+type mediaUsage struct {
+	Label string
+	URL   string
+}
+
 type mediaLibraryItem struct {
 	Key          string
 	URL          string
@@ -96,6 +108,7 @@ type mediaLibraryItem struct {
 	VariantCount int
 	InUse        bool
 	IsOrphan     bool
+	UsedBy       []mediaUsage
 }
 
 type imageUploadField struct {
@@ -110,6 +123,29 @@ var functions = template.FuncMap{
 	"hasPrefix": strings.HasPrefix,
 	"add":       func(a, b int) int { return a + b },
 	"byteSize":  byteSize,
+	"pageURL": func(kind, q, status, sort string, page int) string {
+		var parts []string
+		if kind != "" {
+			parts = append(parts, "kind="+url.QueryEscape(kind))
+		}
+		if q != "" {
+			parts = append(parts, "q="+url.QueryEscape(q))
+		}
+		if status != "" {
+			parts = append(parts, "status="+url.QueryEscape(status))
+		}
+		if sort != "" {
+			parts = append(parts, "sort="+url.QueryEscape(sort))
+		}
+		if page > 1 {
+			parts = append(parts, "page="+strconv.Itoa(page))
+		}
+		if len(parts) == 0 {
+			return "?"
+		}
+		return "?" + strings.Join(parts, "&")
+	},
+	"uaSummary": summarizeUserAgent,
 }
 
 func newTemplateCache() (map[string]*template.Template, error) {
@@ -154,4 +190,42 @@ func humanDate(t any) string {
 	}
 
 	return ""
+}
+
+func summarizeUserAgent(ua string) string {
+	if ua == "" {
+		return "Unknown"
+	}
+	browser := "Browser"
+	switch {
+	case strings.Contains(ua, "Edg/"):
+		browser = "Edge"
+	case strings.Contains(ua, "OPR/") || strings.Contains(ua, "Opera"):
+		browser = "Opera"
+	case strings.Contains(ua, "Firefox/"):
+		browser = "Firefox"
+	case strings.Contains(ua, "Chrome/") || strings.Contains(ua, "CriOS/"):
+		browser = "Chrome"
+	case strings.Contains(ua, "Safari/") && !strings.Contains(ua, "Chrome"):
+		browser = "Safari"
+	case strings.Contains(ua, "curl/"):
+		return "curl"
+	}
+	osName := ""
+	switch {
+	case strings.Contains(ua, "iPhone") || strings.Contains(ua, "iPad"):
+		osName = "iOS"
+	case strings.Contains(ua, "Android"):
+		osName = "Android"
+	case strings.Contains(ua, "Mac OS X") || strings.Contains(ua, "Macintosh"):
+		osName = "macOS"
+	case strings.Contains(ua, "Windows"):
+		osName = "Windows"
+	case strings.Contains(ua, "Linux"):
+		osName = "Linux"
+	}
+	if osName != "" {
+		return browser + " · " + osName
+	}
+	return browser
 }

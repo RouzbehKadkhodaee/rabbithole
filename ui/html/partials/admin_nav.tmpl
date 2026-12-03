@@ -1,0 +1,9 @@
+{{define "adminNav"}}
+<nav class="admin-subnav" aria-label="Admin sections">
+	<a href="/admin/" {{if or (eq .Path "/admin/") (hasPrefix .Path "/admin/posts")}}class="live" aria-current="page"{{end}}>Posts</a>
+	<a href="/admin/now" {{if or (hasPrefix .Path "/admin/now") (hasPrefix .Path "/admin/shelf")}}class="live" aria-current="page"{{end}}>Now &amp; shelf</a>
+	<a href="/admin/media" {{if hasPrefix .Path "/admin/media"}}class="live" aria-current="page"{{end}}>Media</a>
+	<a href="/admin/site-pages" {{if hasPrefix .Path "/admin/site-pages"}}class="live" aria-current="page"{{end}}>Site pages</a>
+	<a href="/admin/security" {{if hasPrefix .Path "/admin/security"}}class="live" aria-current="page"{{end}}>Security</a>
+</nav>
+{{end}}

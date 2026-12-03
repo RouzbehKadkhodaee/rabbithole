@@ -1,10 +1,10 @@
 {{define "title"}}Admin · Media Library{{end}}
 
 {{define "main"}}
+	{{template "adminNav" .}}
 	<div class="admin-header">
 		<h1>Media Library</h1>
 		<div class="admin-header-actions">
-			<a class="button" href="/admin/">← Posts</a>
 			{{if .UnusedCount}}
 				<form action="/admin/media/cleanup" method="POST" class="inline" data-confirm="Delete unused media older than the selected age?">
 					<input type="hidden" name="_csrf" value="{{.CSRF}}">
@@ -19,7 +19,20 @@
 		</div>
 	</div>
 
-	<p class="meta">{{len .MediaItems}} assets · {{byteSize .MediaTotal}} total (including responsive variants)</p>
+	<div class="admin-toolbar">
+		<nav class="tabs" aria-label="Filter media">
+			<a href="/admin/media{{if .Query}}?q={{.Query}}{{end}}" {{if eq .MediaFilter ""}}class="live" aria-current="page"{{end}}>All <span class="filter-count">{{add .MediaInUseCount .UnusedCount}}</span></a>
+			<a href="/admin/media?filter=used{{if .Query}}&amp;q={{.Query}}{{end}}" {{if eq .MediaFilter "used"}}class="live" aria-current="page"{{end}}>In use <span class="filter-count">{{.MediaInUseCount}}</span></a>
+			<a href="/admin/media?filter=unused{{if .Query}}&amp;q={{.Query}}{{end}}" {{if eq .MediaFilter "unused"}}class="live" aria-current="page"{{end}}>Unused <span class="filter-count">{{.UnusedCount}}</span></a>
+		</nav>
+		<form action="/admin/media" method="GET" class="admin-filter-form" role="search">
+			{{if .MediaFilter}}<input type="hidden" name="filter" value="{{.MediaFilter}}">{{end}}
+			<input type="search" name="q" value="{{.Query}}" placeholder="Filter by filename…" aria-label="Filter media">
+			{{if .Query}}<a class="button ghost" href="/admin/media{{if .MediaFilter}}?filter={{.MediaFilter}}{{end}}">Clear</a>{{end}}
+		</form>
+	</div>
+
+	<p class="meta">{{len .MediaItems}} shown · {{byteSize .MediaTotal}} total (including responsive variants)</p>
 
 	{{if .MediaItems}}
 		<div class="media-grid">
@@ -43,7 +56,14 @@
 								<span class="pill pill-archived">unused</span>
 							{{end}}
 						</div>
+						{{if .UsedBy}}
+							<div class="media-usage">
+								<span>Used in:</span>
+								{{range $idx, $u := .UsedBy}}{{if $idx}}, {{end}}<a href="{{$u.URL}}" dir="auto">{{$u.Label}}</a>{{end}}
+							</div>
+						{{end}}
 						<div class="media-card-actions">
+							<button class="button ghost" type="button" data-copy-url="/media/{{.Key}}">Copy URL</button>
 							<a class="button ghost" href="{{.URL}}" target="_blank" rel="noopener">Open</a>
 							{{if .IsOrphan}}
 								<form action="/admin/media/delete" method="POST" data-confirm="Delete {{.Key}} and its variants permanently?">
@@ -58,7 +78,7 @@
 			{{end}}
 		</div>
 	{{else}}
-		<p class="empty">No uploaded media files yet.</p>
+		<p class="empty">{{if or .MediaFilter .Query}}No matching media files.{{else}}No uploaded media files yet.{{end}}</p>
 	{{end}}
 {{end}}
 

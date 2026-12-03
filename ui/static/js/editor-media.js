@@ -551,6 +551,20 @@
 		document.getElementById(kind === "video" ? "file-video" : "file-image").click();
 	};
 
+	Ed.insertImageURL = function (url) {
+		if (!url) return;
+		Ed.restoreSel();
+		Ed.edit(function () {
+			var fig = document.createElement("figure");
+			fig.className = "media a-center";
+			var img = document.createElement("img");
+			img.src = url;
+			img.alt = "";
+			fig.appendChild(img);
+			Ed.insertObject(fig);
+		});
+	};
+
 	["file-image", "file-video"].forEach(function (id) {
 		var input = document.getElementById(id);
 		if (!input) return;
