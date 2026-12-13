@@ -34,6 +34,7 @@ lint:
 
 ## e2e: Playwright browser suites (server must be running on :4000)
 e2e:
+	node e2e/make-fixture.mjs
 	cd e2e && node smoke.mjs && node editor.mjs && node media.mjs && node flow.mjs && node resp.mjs && node features.mjs && node improvements.mjs && node reading.mjs && node search.mjs && node commonplace.mjs
 
 ## migrate: apply pending schema files from internal/schema
