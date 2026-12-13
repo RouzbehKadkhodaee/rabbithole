@@ -278,6 +278,13 @@ cd e2e && npm install && node smoke.mjs && node editor.mjs && node media.mjs && 
 npx eslint ui/static/js                                     # JavaScript linting
 ```
 
+When running the suites against a local server, start it with the R2 and
+`MEDIA_PUBLIC_URL` variables empty (and a scratch `DATA_DIR`). A server
+pointed at the production bucket/CDN will 301 test uploads to real media
+hosts, and the suites' "no failed requests" checks then fail on redirects
+to objects that do not exist locally. `make e2e` generates the shared
+`/tmp/genimg` fixtures first.
+
 GitHub Actions runs vet, migrations, tests, govulncheck, and eslint on every
 push (`.github/workflows/ci.yml`). Check dependencies monthly for known
 vulnerabilities:
