@@ -172,7 +172,9 @@ console.log('\nAdmin Media Library & Security');
 await step('media library and security page load with login history', async () => {
   await page.goto(BASE + '/admin/');
   await page.getByLabel('Site actions').click();
-  await page.getByRole('link',{name:'Media',exact:true}).click();
+  // The dashboard also offers a "Media" entry in the overflow menu; the
+  // sub-nav link is the intended one.
+  await page.getByRole('navigation',{name:'Admin sections'}).getByRole('link',{name:'Media',exact:true}).click();
   assert((await page.content()).includes('Media Library'), 'media page failed');
   await page.goto(BASE + '/admin/security');
   assert((await page.content()).includes('Recent login activity'), 'security page failed');

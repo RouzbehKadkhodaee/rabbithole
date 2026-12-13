@@ -31,9 +31,10 @@ try{
     const tab=page.locator('.tabs');
     const box=await tab.evaluate(el=>({sh:el.scrollHeight,ch:el.clientHeight,sw:el.scrollWidth,cw:el.clientWidth}));
     assert(box.sh<=box.ch,'vertical overflow: '+JSON.stringify(box));
-    await page.getByRole('link',{name:'Archived',exact:true}).click();
+    // Tab labels carry a count badge, so match on a prefix, not exact.
+    await page.locator('.tabs a',{hasText:'Archived'}).click();
     await page.waitForURL(/status=archived/);
-    assert(await page.locator('.tabs a.live').innerText()==='Archived','last tab unreachable');
+    assert((await page.locator('.tabs a.live').innerText()).includes('Archived'),'last tab unreachable');
     await page.screenshot({path:'/tmp/blog-admin-tabs-mobile.png'});
     await page.setViewportSize({width:1440,height:900});
   });
@@ -71,9 +72,11 @@ try{
     assert((await results('کتابهاي پزشکی')).length===1,'normalized Persian query missing');
   });
   await step('retired endpoints and analytics are absent',async()=>{
-    for(const path of ['/feed.xml','/rss.xml','/sitemap.xml']){
-      const response=await page.request.get(BASE+path);assert(response.status()===404,path+' still enabled');
-    }
+    // /rss.xml stays retired; the RSS feed and sitemap were re-enabled
+    // and must answer, but no page may advertise them or ship analytics.
+    assert((await page.request.get(BASE+'/rss.xml')).status()===404,'rss.xml still enabled');
+    assert((await page.request.get(BASE+'/feed.xml')).status()===200,'feed.xml missing');
+    assert((await page.request.get(BASE+'/sitemap.xml')).status()===200,'sitemap.xml missing');
     for(const path of ['/','/posts','/about','/now','/search']){
       await page.goto(BASE+path);
       assert(await page.locator('link[type="application/rss+xml"],a[href="/feed.xml"],script[data-domain]').count()===0,'removed markup at '+path);
