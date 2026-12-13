@@ -32,7 +32,15 @@ type Store interface {
 	Open(ctx context.Context, key string) (io.ReadCloser, ObjectInfo, error)
 	Delete(ctx context.Context, key string) error
 	List(ctx context.Context) ([]ObjectInfo, error)
+	// Trash soft-deletes: the object is moved under a trash/ prefix instead
+	// of being removed, so automatic cleanup stays recoverable. PurgeTrash
+	// removes trashed objects older than maxAge.
+	Trash(ctx context.Context, key string) error
+	PurgeTrash(ctx context.Context, maxAge time.Duration) (int, error)
 }
+
+// TrashPrefix marks objects that automatic cleanup has moved aside.
+const TrashPrefix = "trash/"
 
 // CleanKey validates and normalizes a media object key (single filename, no traversal).
 func CleanKey(key string) (string, error) {
@@ -144,6 +152,53 @@ func (s *LocalStore) Delete(_ context.Context, key string) error {
 		return nil
 	}
 	return err
+}
+
+// Trash moves a file into the trash/ subdirectory of the media dir.
+func (s *LocalStore) Trash(_ context.Context, key string) error {
+	k, err := CleanKey(key)
+	if err != nil {
+		return err
+	}
+	src := filepath.Join(s.dir, k)
+	if _, err := os.Stat(src); err != nil {
+		return ErrNotFound
+	}
+	trashDir := filepath.Join(s.dir, "trash")
+	if err := os.MkdirAll(trashDir, 0o755); err != nil {
+		return err
+	}
+	return os.Rename(src, filepath.Join(trashDir, k))
+}
+
+// PurgeTrash deletes trashed files older than maxAge and reports how many.
+func (s *LocalStore) PurgeTrash(_ context.Context, maxAge time.Duration) (int, error) {
+	entries, err := os.ReadDir(filepath.Join(s.dir, "trash"))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	cutoff := time.Now().Add(-maxAge)
+	removed := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			return removed, err
+		}
+		if info.ModTime().After(cutoff) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.dir, "trash", e.Name())); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
 }
 
 func (s *LocalStore) List(_ context.Context) ([]ObjectInfo, error) {

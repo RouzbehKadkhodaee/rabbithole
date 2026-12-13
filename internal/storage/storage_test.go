@@ -6,9 +6,12 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -262,5 +265,95 @@ func TestR2StoreAgainstLocalS3Emulator(t *testing.T) {
 	ok, _ = store.Exists(ctx, "pic.jpg")
 	if ok {
 		t.Fatal("object still exists after delete")
+	}
+}
+
+func TestLocalStoreTrashAndPurge(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(ctx, "photo.jpg", "image/jpeg", []byte("data")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Trash(ctx, "photo.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if exists, _ := store.Exists(ctx, "photo.jpg"); exists {
+		t.Fatal("trashed object still visible at its key")
+	}
+	if _, _, err := store.Open(ctx, "photo.jpg"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("trashed object still openable: %v", err)
+	}
+
+	// A recent trashed object survives the purge window.
+	if n, err := store.PurgeTrash(ctx, time.Hour); err != nil || n != 0 {
+		t.Fatalf("purge removed recent trash: n=%d err=%v", n, err)
+	}
+
+	// Age it past the window and purge.
+	trashed := filepath.Join(store.dir, "trash", "photo.jpg")
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(trashed, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := store.PurgeTrash(ctx, time.Hour); err != nil || n != 1 {
+		t.Fatalf("purge of aged trash: n=%d err=%v", n, err)
+	}
+	if _, err := os.Stat(trashed); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("aged trash survived purge")
+	}
+
+	if err := store.Trash(ctx, "missing.jpg"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("trashing a missing object: %v", err)
+	}
+	// Trash must not leak into listings.
+	if err := store.Put(ctx, "kept.jpg", "image/jpeg", []byte("k")); err != nil {
+		t.Fatal(err)
+	}
+	objects, err := store.List(ctx)
+	if err != nil || len(objects) != 1 || objects[0].Key != "kept.jpg" {
+		t.Fatalf("list leaked trash or missed objects: %v %v", objects, err)
+	}
+}
+
+func TestStagedStoreTrash(t *testing.T) {
+	ctx := context.Background()
+	remote, err := NewLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := NewStagedStore(t.TempDir(), remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := staged.Put(ctx, "draft.jpg", "image/jpeg", []byte("d")); err != nil {
+		t.Fatal(err)
+	}
+	if err := remote.Put(ctx, "pub.jpg", "image/jpeg", []byte("p")); err != nil {
+		t.Fatal(err)
+	}
+	if err := staged.Trash(ctx, "draft.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if err := staged.Trash(ctx, "pub.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if exists, _ := staged.Exists(ctx, "draft.jpg"); exists {
+		t.Fatal("trashed draft still visible")
+	}
+	if exists, _ := remote.Exists(ctx, "pub.jpg"); exists {
+		t.Fatal("trashed published object still visible")
+	}
+	if _, err := os.Stat(filepath.Join(remote.dir, "trash", "pub.jpg")); err != nil {
+		t.Fatalf("published object not in remote trash: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(staged.local.dir, "trash", "draft.jpg")); err != nil {
+		t.Fatalf("draft not in local trash: %v", err)
+	}
+	n, err := staged.PurgeTrash(ctx, 0)
+	if err != nil || n < 2 {
+		t.Fatalf("purge of both trash layers: n=%d err=%v", n, err)
 	}
 }

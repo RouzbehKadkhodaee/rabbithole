@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -128,13 +129,51 @@ func (s *R2Store) Delete(ctx context.Context, key string) error {
 	return s.client.RemoveObject(ctx, s.bucket, k, minio.RemoveObjectOptions{})
 }
 
+// Trash copies the object to a trash/ key and removes the original, so an
+// automated cleanup never destroys data outright.
+func (s *R2Store) Trash(ctx context.Context, key string) error {
+	k, err := CleanKey(key)
+	if err != nil {
+		return err
+	}
+	if _, err := s.client.CopyObject(ctx,
+		minio.CopyDestOptions{Bucket: s.bucket, Object: TrashPrefix + k},
+		minio.CopySrcOptions{Bucket: s.bucket, Object: k},
+	); err != nil {
+		return err
+	}
+	return s.client.RemoveObject(ctx, s.bucket, k, minio.RemoveObjectOptions{})
+}
+
+// PurgeTrash deletes trashed objects older than maxAge and reports how many.
+func (s *R2Store) PurgeTrash(ctx context.Context, maxAge time.Duration) (int, error) {
+	cutoff := time.Now().Add(-maxAge)
+	var removed int
+	for obj := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{
+		Recursive: true,
+		Prefix:    TrashPrefix,
+	}) {
+		if obj.Err != nil {
+			return removed, obj.Err
+		}
+		if obj.LastModified.After(cutoff) {
+			continue
+		}
+		if err := s.client.RemoveObject(ctx, s.bucket, obj.Key, minio.RemoveObjectOptions{}); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
+}
+
 func (s *R2Store) List(ctx context.Context) ([]ObjectInfo, error) {
 	var out []ObjectInfo
 	for obj := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Recursive: true}) {
 		if obj.Err != nil {
 			return nil, obj.Err
 		}
-		if obj.Key == "" || strings.HasSuffix(obj.Key, "/") {
+		if obj.Key == "" || strings.HasSuffix(obj.Key, "/") || strings.HasPrefix(obj.Key, TrashPrefix) {
 			continue
 		}
 		out = append(out, ObjectInfo{

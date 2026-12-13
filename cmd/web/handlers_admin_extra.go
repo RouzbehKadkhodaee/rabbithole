@@ -253,7 +253,7 @@ func (app *application) adminMediaDelete(w http.ResponseWriter, r *http.Request)
 		toDelete = []string{key}
 	}
 	for _, k := range toDelete {
-		if err := app.store.Delete(r.Context(), k); err != nil {
+		if err := app.store.Trash(r.Context(), k); err != nil {
 			app.serverError(w, r, err)
 			return
 		}
@@ -289,7 +289,7 @@ func (app *application) adminMediaCleanup(w http.ResponseWriter, r *http.Request
 		}
 		keys := grouped[it.Key]
 		for _, k := range keys {
-			if err := app.store.Delete(r.Context(), k); err != nil {
+			if err := app.store.Trash(r.Context(), k); err != nil {
 				app.serverError(w, r, err)
 				return
 			}
@@ -298,7 +298,7 @@ func (app *application) adminMediaCleanup(w http.ResponseWriter, r *http.Request
 		deletedAssets++
 	}
 
-	app.sessionManager.Put(r.Context(), "flash", "Removed "+strconv.Itoa(deletedAssets)+" unused media files.")
+	app.sessionManager.Put(r.Context(), "flash", "Moved "+strconv.Itoa(deletedAssets)+" unused media files to trash; recoverable for 7 days.")
 	http.Redirect(w, r, "/admin/media", http.StatusSeeOther)
 }
 

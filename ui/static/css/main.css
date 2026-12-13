@@ -848,6 +848,9 @@ input[type="text"], input[type="password"], input[type="email"], input[type="url
 .revision-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
 .revision-actions form { display: flex; }
 
+.cleanup-age { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.85rem; }
+.cleanup-age select { font-size: 0.85rem; }
+
 .admin-menu { position: relative; flex-shrink: 0; }
 .admin-menu > summary { list-style: none; min-width: 2.6rem; justify-content: center; }
 .admin-menu > summary::-webkit-details-marker { display: none; }

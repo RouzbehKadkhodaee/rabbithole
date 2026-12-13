@@ -113,6 +113,23 @@ func (s *StagedStore) Delete(ctx context.Context, key string) error {
 	return s.local.Delete(ctx, key)
 }
 
+// Trash moves a draft locally or a published object remotely aside.
+func (s *StagedStore) Trash(ctx context.Context, key string) error {
+	if s.IsStaged(key) {
+		return s.local.Trash(ctx, key)
+	}
+	return s.remote.Trash(ctx, key)
+}
+
+func (s *StagedStore) PurgeTrash(ctx context.Context, maxAge time.Duration) (int, error) {
+	local, err := s.local.PurgeTrash(ctx, maxAge)
+	if err != nil {
+		return local, err
+	}
+	remote, err := s.remote.PurgeTrash(ctx, maxAge)
+	return local + remote, err
+}
+
 func (s *StagedStore) PutReader(ctx context.Context, key, contentType string, r io.Reader, size int64) error {
 	return s.local.PutReader(ctx, key, contentType, r, size)
 }

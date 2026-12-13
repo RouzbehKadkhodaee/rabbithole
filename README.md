@@ -146,13 +146,20 @@ responsive/WebP variants are copied to R2; local copies are removed only after
 all copies succeed. Failed transfers retain the local files and roll back new
 remote copies so publishing can be retried.
 
-Saving an edit removes previously referenced remote media when no saved post
-uses it anymore. Permanently deleting a post removes its unshared media from
-both local disk and R2, including variants. Drafts and archived posts protect
-shared files too. Removed local draft uploads are retained for Undo; a startup
-and hourly sweep removes unreferenced uploads older than 24 hours. Saved draft
-media is retained regardless of age. Cleanup failures are logged and retried by
-the sweep. These operations are serialized within one server process.
+Saving an edit moves previously referenced remote media to a `trash/` prefix
+when no saved post uses it anymore. Deleting a post trashes its unshared media
+from both local disk and R2, including variants. Drafts and archived posts
+protect shared files too. Removed local draft uploads are retained for Undo; a
+startup and hourly sweep trashes unreferenced uploads older than 24 hours.
+Automatic cleanup is therefore soft: trashed objects are purged for good only
+after 7 days, and manual deletions from the media library use the same trash.
+Saved draft media is retained regardless of age. Cleanup failures are logged
+and retried by the sweep. These operations are serialized within one server
+process.
+
+Never point a local or test server at a production R2 bucket while its
+database differs: the sweep decides "unused" from the database it can see, and
+a mismatched database makes published media look orphaned.
 
 Legacy `/media/<name>` requests redirect (`301`) to
 `MEDIA_PUBLIC_URL/<name>` when configured, except while that file is staged locally.
@@ -248,7 +255,9 @@ Open **New post**. It is a single column that looks like the published page.
 - **Code highlighting**: language picker on code blocks + server-side Chroma
   CSS-class highlighting for readers.
 - **Media library**: `/admin/media` lists assets, detects unused orphans, and
-  deletes unused files safely by age threshold.
+  moves unused files to a recoverable 7-day trash by age threshold. The
+  dropdown beside the button only sets that age threshold — the tabs above
+  filter the grid.
 - **Scheduled publishing**: set an optional UTC publish date/time in the editor.
 
 ## Security & tests

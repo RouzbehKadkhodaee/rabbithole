@@ -128,22 +128,24 @@ func (app *application) cleanupUnusedMedia(ctx context.Context, candidates map[s
 		if !eligible[base] {
 			continue
 		}
-		// Delete variants before the original so retries can still group them.
+		// Trash variants before the original so retries can still group them.
+		// Automatic cleanup is soft: objects land under trash/ and PurgeTrash
+		// removes them after the retention window.
 		for _, key := range keys {
 			if key == base {
 				continue
 			}
-			if err := app.store.Delete(ctx, key); err != nil {
+			if err := app.store.Trash(ctx, key); err != nil {
 				return err
 			}
 			app.markMediaDeleted(key)
 		}
-		if err := app.store.Delete(ctx, base); err != nil {
+		if err := app.store.Trash(ctx, base); err != nil {
 			return err
 		}
 		app.markMediaDeleted(base)
 		removed = true
-		app.logger.Debug("removed unused media", "key", base)
+		app.logger.Debug("trashed unused media", "key", base)
 	}
 	if removed {
 		app.invalidateRenders()
@@ -195,6 +197,14 @@ func (app *application) maintainMedia(ctx context.Context) {
 		app.contentMu.Unlock()
 		if err != nil && ctx.Err() == nil {
 			app.logger.Error("media cleanup failed; will retry", "err", err)
+		}
+
+		if n, err := app.store.PurgeTrash(ctx, 7*24*time.Hour); err != nil {
+			if ctx.Err() == nil {
+				app.logger.Error("trash purge failed", "err", err)
+			}
+		} else if n > 0 {
+			app.logger.Info("purged trashed media", "count", n)
 		}
 
 		if app.admin != nil {
