@@ -63,6 +63,7 @@ directory (real environment variables win).
 | `TLS_CERT_FILE`        | PEM certificate chain path for direct HTTPS; requires `TLS_KEY_FILE` |
 | `TLS_KEY_FILE`         | PEM private key path for direct HTTPS; requires `TLS_CERT_FILE` |
 | `TRUST_PROXY`          | `true` behind a reverse proxy, so client IP uses `X-Forwarded-For`    |
+| `SECRET_KEY`           | Optional; encrypts sensitive settings (TOTP secret, Spotify refresh token) at rest with AES-GCM. 32-byte hex/base64 or any passphrase (hashed). Changing it makes existing sealed values undecryptable — re-save them afterwards |
 | `DATA_DIR`             | Where local uploads and the avatar live (default `./data`)            |
 | `ADDR`                 | Listen address (default `:4000`)                                      |
 | `LOG_LEVEL`            | Logging threshold: `debug`, `info` (default), `warn`, or `error`; override with `-log-level` |
@@ -99,24 +100,23 @@ HTTP port or obtain/renew certificates.
 
 ## Database
 
-Schema lives in `schema/` and is applied manually as a privileged MySQL user:
+Schema files are embedded in the binary (`internal/schema/`) and applied by
+the migration runner, which records each file in a `schema_migrations` table
+so nothing runs twice:
 
 ```sh
-mysql -u root snippetbox < schema/001_sessions.sql
-mysql -u root snippetbox < schema/002_posts_tags.sql
-mysql -u root snippetbox < schema/003_publish_security_search.sql
-mysql -u root snippetbox < schema/004_post_introduction.sql
-mysql -u root snippetbox < schema/005_commonplace.sql
-mysql -u root snippetbox < schema/006_podcast_duration.sql
+go run ./cmd/web -migrate
 ```
 
-Existing installations must apply `004_post_introduction.sql` once before
-starting this version. It adds an optional introduction with an empty default
-for existing posts, and rebuilds the full-text index to include introductions.
+Run it after deploying a new binary (the `make deploy` target does this
+automatically). The hourly maintenance goroutine also prunes the `login_events`
+audit log after 90 days; expired sessions are removed by scs itself every
+5 minutes.
 
 Tables: `posts` (draft / published / archived, plus `publish_at` scheduling and
-`FULLTEXT` search index), `tags`, `post_tags`, `sessions`, `login_events`,
-`settings`, `library_items`, and `library_updates`.
+`FULLTEXT` search index), `post_revisions` (pre-save snapshots, newest 20 per
+post), `tags`, `post_tags`, `sessions`, `login_events`, `settings`,
+`library_items`, and `library_updates`.
 
 ## Cloudflare R2 Media Storage
 
@@ -167,10 +167,22 @@ by default via `KEEP_DAYS`):
 ./scripts/backup.sh
 ```
 
+When R2 is configured, published media lives in the bucket and is *not* part
+of the `DATA_DIR` archive. Cover it with `scripts/backup-r2.sh` (uses rclone),
+and enable bucket versioning in the Cloudflare dashboard so deleted or
+overwritten objects stay recoverable:
+
+```sh
+./scripts/backup-r2.sh
+```
+
+Test restores periodically — an untested backup is a hope, not a plan.
+
 Example daily cron job at 03:15 UTC:
 
 ```cron
 15 3 * * * /path/to/repo/scripts/backup.sh >> /var/log/blog-backup.log 2>&1
+30 3 * * * /path/to/repo/scripts/backup-r2.sh >> /var/log/blog-backup.log 2>&1
 ```
 
 ## Welcome page and reading experience
@@ -223,6 +235,11 @@ Open **New post**. It is a single column that looks like the published page.
   selections containing mixed fonts.
 - **Save state**: Save fades and is disabled when the editor matches the last
   successful save, including after reverting an edit.
+- **Post history**: a snapshot is recorded before every explicit save (the
+  newest 20 are kept). **History** in the editor toolbar lists them; each can
+  be viewed read-only and restored. Restoring reverts title, introduction,
+  body and tags — the address never changes — and snapshots the state being
+  replaced, so a restore is itself undoable.
 - **Upload feedback**: a reduced-motion-aware spinner stays visible during
   transfer and server processing; image controls show the current width percent.
 - **Persian & RTL**: bundled local fonts (**Vazirmatn**, **Sahel**, **Shabnam**),
@@ -242,23 +259,68 @@ Open **New post**. It is a single column that looks like the published page.
 - Admin passwords can be stored as bcrypt hashes (`/admin/security` or
   `ADMIN_PASSWORD_HASH`), with optional RFC 6238 TOTP 2FA and a `login_events`
   audit log on `/admin/security`.
-- Login is rate limited (5 failures → 15 min lockout), sessions expire after
-  3 hours idle, and state-changing requests require CSRF + `Sec-Fetch-Site`.
+- With `SECRET_KEY` set, the TOTP secret and Spotify refresh token are
+  encrypted at rest (AES-GCM); values written before that keep working as
+  plaintext until they are rewritten.
+- Login is rate limited (5 failures → 15 min lockout), public search is
+  rate limited (30 queries/min/IP), sessions expire after 3 hours idle, and
+  state-changing requests require CSRF + `Sec-Fetch-Site`.
 
-Run unit/integration tests and E2E suites:
+Run unit/integration tests and E2E suites. DB-backed tests need a MySQL
+test database (they skip without it):
 
 ```sh
 go vet ./...
+export BLOG_TEST_DSN='user:pass@/testdb?parseTime=true'   # a scratch database
+go run ./cmd/web -migrate                                  # apply the schema once
 go test ./...
-cd e2e && npm install && node smoke.mjs && node editor.mjs && node media.mjs && node flow.mjs && node resp.mjs && node features.mjs && node improvements.mjs && node reading.mjs
+cd e2e && npm install && node smoke.mjs && node editor.mjs && node media.mjs && node flow.mjs && node resp.mjs && node features.mjs && node improvements.mjs && node reading.mjs && node search.mjs && node commonplace.mjs
+npx eslint ui/static/js                                     # JavaScript linting
 ```
 
-Check dependencies monthly for known vulnerabilities:
+GitHub Actions runs vet, migrations, tests, govulncheck, and eslint on every
+push (`.github/workflows/ci.yml`). Check dependencies monthly for known
+vulnerabilities:
 
 ```sh
 go install golang.org/x/vuln/cmd/govulncheck@latest
-GOTOOLCHAIN=go1.26.11 govulncheck ./...
+govulncheck ./...
 ```
+
+## Deployment
+
+The VPS runs the blog as `myblog.service` (systemd) from its app directory,
+serving HTTPS directly on :443. The Makefile automates the build → transfer →
+migrate → restart → health-check loop:
+
+```sh
+make deploy      # cross-compiles for linux/amd64, scp's to the VPS, applies
+                 # pending migrations, swaps the binary (keeping myblog.old),
+                 # restarts, then curls /healthz
+make rollback    # restores myblog.old and restarts, if a deploy misbehaves
+make build       # native dev build with version stamped via -ldflags
+```
+
+The VPS keeps the app's MySQL user least-privilege (no DDL), so
+`make deploy` applies migrations with `scripts/deploy-migrations.sh`
+using a privileged user; the binary's own `-migrate` flag is for local
+development where the DB user can create tables.
+
+The server and directory are configurable: `make deploy SERVER=user@host
+APP_DIR='/path/to/app' HEALTHZ=https://example.com/healthz`.
+
+`GET /healthz` reports `{"status":"ok","version":"..."}` (503 when the
+database is unreachable) — point an uptime monitor at it.
+
+**Single instance:** the render cache, rate limiters, media index, and session
+epoch live in process memory. Run one blog process; horizontal scaling would
+need that state moved to MySQL or Redis first.
+
+## Feeds & sitemap
+
+`/feed.xml` (RSS 2.0, latest 20 posts) and `/sitemap.xml` are served when
+`SITE_URL` is set; without it both return 404. `robots.txt` references the
+sitemap. Both are cached briefly at the edge.
 
 ## About, Now, and Shelf
 
@@ -333,6 +395,5 @@ It is used only to attribute and link the listening card to Spotify.
 Search requires all terms to appear across the title, introduction, visible
 post text, or tags. Results favor title and tag matches and show highlighted
 excerpts. Use `/` or `Ctrl/Cmd+K` outside text fields to open search. Search
-reads the public post collection, with no new index migration required.
-
-The site does not serve RSS or a sitemap. Old feed and sitemap URLs return 404.
+reads the public post collection, with no new index migration required, and
+is rate limited to 30 queries per minute per IP.

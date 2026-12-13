@@ -1,7 +1,11 @@
 .env
 data/
 backups/
+node_modules/
 e2e/node_modules/
 .DS_Store
 *.log
-/blog
+/myblog
+/myblog.broken
+/package-lock.json
+

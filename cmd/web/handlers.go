@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -23,6 +24,7 @@ func (app *application) decorate(posts []models.Post) {
 			posts[i].Excerpt = posts[i].Intro
 		}
 		posts[i].ReadingTime = r.Minutes
+		posts[i].RTL = markdown.FirstStrongIsRTL(posts[i].Title)
 	}
 }
 
@@ -98,6 +100,7 @@ func (app *application) postView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Post = post
+	data.Post.RTL = markdown.FirstStrongIsRTL(post.Title)
 	if pub := post.EffectivePublishedAt(); pub.Valid {
 		data.ShowPostUpdated = post.Updated.Sub(pub.Time) >= 24*time.Hour
 	}
@@ -159,7 +162,29 @@ func (app *application) tagView(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, "tag.tmpl", data)
 }
 
+// healthz reports liveness for uptime checks. It deliberately skips the
+// session chain and exposes no secrets.
+func (app *application) healthz(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+
+	status := "ok"
+	code := http.StatusOK
+	if err := app.posts.DB.PingContext(ctx); err != nil {
+		status, code = "unhealthy", http.StatusServiceUnavailable
+	}
+	writeJSON(w, code, map[string]string{"status": status, "version": app.version})
+}
+
 func (app *application) search(w http.ResponseWriter, r *http.Request) {
+	if !app.searchLimiter.allow(app.clientIP(r)) {
+		w.Header().Set("Retry-After", "60")
+		app.clientError(w, r, http.StatusTooManyRequests)
+		return
+	}
+
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	page := pageFromQuery(r)
 	hits, total, err := app.posts.Search(r.Context(), q, page, postsPerPage)
@@ -234,5 +259,9 @@ func (app *application) favicon(w http.ResponseWriter, r *http.Request) {
 func (app *application) robotsTxt(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	io.WriteString(w, "User-agent: *\nAllow: /\nDisallow: /admin\n")
+	robots := "User-agent: *\nAllow: /\nDisallow: /admin\n"
+	if app.siteURL != "" {
+		robots += "\nSitemap: " + app.siteURL + "/sitemap.xml\n"
+	}
+	io.WriteString(w, robots)
 }

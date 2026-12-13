@@ -236,3 +236,63 @@ func TestSearchPrecisionAndPagination(t *testing.T) {
 		t.Fatalf("second page: %+v %d %v", page2, total, err)
 	}
 }
+
+func TestPostRevisionsSnapshotAndRestore(t *testing.T) {
+	db := openTestDB(t)
+	m := &PostModel{DB: db}
+
+	id, err := m.Insert("Original Title", "<p>First body.</p>", StatusDraft, "go", "intro one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Delete(id) })
+
+	// Insert keeps an initial snapshot.
+	revs, err := m.Revisions(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(revs) != 1 || revs[0].Title != "Original Title" || revs[0].Tags != "go" {
+		t.Fatalf("initial revisions = %+v", revs)
+	}
+
+	// An explicit save snapshots the pre-edit state, then applies changes.
+	if err := m.SnapshotRevision(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Update(id, "Updated Title", "<p>Second body.</p>", "go,backend", "intro two"); err != nil {
+		t.Fatal(err)
+	}
+	revs, err = m.Revisions(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(revs) != 2 || revs[0].Title != "Original Title" {
+		t.Fatalf("revisions after save = %+v", revs)
+	}
+
+	// Restoring the older revision reverts title/intro/body/tags and
+	// snapshots the state being replaced; the slug never changes.
+	if err := m.RestoreRevision(id, revs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	post, err := m.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if post.Title != "Original Title" || post.Intro != "intro one" || post.Body != "<p>First body.</p>" || len(post.Tags) != 1 || post.Tags[0].Name != "go" {
+		t.Fatalf("restored post = %+v", post)
+	}
+	revs, err = m.Revisions(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(revs) != 3 || revs[0].Title != "Updated Title" {
+		t.Fatalf("revisions after restore = %+v", revs)
+	}
+
+	// Restoring a revision of another post is rejected.
+	if _, err := m.GetRevision(id+99999, revs[0].ID); err != ErrNoRecord {
+		t.Fatalf("cross-post revision access err = %v", err)
+	}
+}

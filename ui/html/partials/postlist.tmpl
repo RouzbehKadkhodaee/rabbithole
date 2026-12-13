@@ -4,10 +4,10 @@
 			{{range .Posts}}
 				<article class="post-card">
 					<h2 dir="auto"><a href="/post/{{.Slug}}">{{.Title}}</a></h2>
-					<div class="meta">
+					<div class="meta"{{if .RTL}} dir="rtl"{{end}}>
 						<time datetime="{{.EffectivePublishedAt.Time.Format "2006-01-02"}}">{{humanDate .EffectivePublishedAt}}</time>
 						<span>{{.ReadingTime}} min read</span>
-						{{range .Tags}}<a class="tag" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}
+						{{range .Tags}}<a class="tag" href="/tag/{{.Slug}}"><bdi dir="auto">#{{.Name}}</bdi></a>{{end}}
 					</div>
 					{{if .Excerpt}}<p class="excerpt" dir="auto">{{.Excerpt}}</p>{{end}}
 				</article>

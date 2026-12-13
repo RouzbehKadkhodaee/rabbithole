@@ -45,10 +45,13 @@ type Post struct {
 	PublishAt   sql.NullTime
 	Tags        []Tag
 
-	// Excerpt and ReadingTime are presentational only, populated by
+	// Excerpt, ReadingTime and RTL are presentational only, populated by
 	// the handlers for display; they are never stored in the database.
+	// RTL follows the post's own language so metadata lines stay
+	// aligned even when they start with a neutral date.
 	Excerpt     string
 	ReadingTime int
+	RTL         bool
 }
 
 // IsScheduled reports whether a published post is scheduled for a future time.
@@ -114,6 +117,11 @@ func (m *PostModel) Insert(title, body, status, rawTags, intro string) (int, err
 	}
 
 	if err := setTags(tx, int(id), rawTags); err != nil {
+		return 0, err
+	}
+
+	// Keep an initial snapshot so the very first edit is undoable too.
+	if err := snapshotRevisionTx(tx, Post{ID: int(id), Title: title, Intro: intro, Slug: slug, Body: body}, rawTags); err != nil {
 		return 0, err
 	}
 
@@ -797,6 +805,195 @@ func normalizeStatus(status string) string {
 	default:
 		return StatusDraft
 	}
+}
+
+// PublicLink is a slug + last-modified pair for sitemap generation.
+type PublicLink struct {
+	Slug    string
+	Updated time.Time
+}
+
+// PublicLinks returns every published post's slug and updated time
+// (bodies excluded) for feed/sitemap generation.
+func (m *PostModel) PublicLinks() ([]PublicLink, error) {
+	rows, err := m.DB.Query(`
+		SELECT slug, updated FROM posts WHERE ` + publicWhere + `
+		ORDER BY COALESCE(publish_at, published_at) DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	links := []PublicLink{}
+	for rows.Next() {
+		var l PublicLink
+		if err := rows.Scan(&l.Slug, &l.Updated); err != nil {
+			return nil, err
+		}
+		links = append(links, l)
+	}
+	return links, rows.Err()
+}
+
+// --------------------------------------------------------------------
+// Revisions: server-side snapshots so every edit can be undone.
+
+// MaxRevisions is how many snapshots are kept per post.
+const MaxRevisions = 20
+
+// Revision is a snapshot of a post taken before an explicit save
+// (or at creation). Restoring keeps the current slug so URLs never change.
+type Revision struct {
+	ID      int64
+	PostID  int
+	Title   string
+	Intro   string
+	Slug    string
+	Body    string
+	Tags    string
+	Created time.Time
+}
+
+// snapshotRevisionTx stores the given post state as a revision inside tx
+// and prunes snapshots beyond MaxRevisions (newest kept).
+func snapshotRevisionTx(tx *sql.Tx, p Post, tags string) error {
+	if len(tags) > 600 {
+		tags = tags[:600]
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO post_revisions (post_id, title, intro, slug, body, tags, created)
+		VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())`,
+		p.ID, p.Title, p.Intro, p.Slug, p.Body, tags); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`
+		DELETE FROM post_revisions
+		WHERE post_id = ? AND id NOT IN (
+			SELECT id FROM (
+				SELECT id FROM post_revisions WHERE post_id = ?
+				ORDER BY id DESC LIMIT ?
+			) keep
+		)`, p.ID, p.ID, MaxRevisions)
+	return err
+}
+
+// loadPostForRevision reads the mutable fields of a post plus its tag
+// names as a comma-separated string.
+func loadPostForRevision(q dbtx, id int) (Post, string, error) {
+	var p Post
+	err := q.QueryRow(`SELECT id, title, intro, slug, body FROM posts WHERE id = ?`, id).
+		Scan(&p.ID, &p.Title, &p.Intro, &p.Slug, &p.Body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Post{}, "", ErrNoRecord
+	}
+	if err != nil {
+		return Post{}, "", err
+	}
+
+	rows, err := q.Query(`SELECT t.name FROM tags t
+		JOIN post_tags pt ON pt.tag_id = t.id
+		WHERE pt.post_id = ? ORDER BY t.name`, id)
+	if err != nil {
+		return Post{}, "", err
+	}
+	defer rows.Close()
+
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return Post{}, "", err
+		}
+		names = append(names, name)
+	}
+	return p, strings.Join(names, ", "), rows.Err()
+}
+
+// SnapshotRevision stores the current state of a post as a revision.
+// Explicit saves call this before applying changes.
+func (m *PostModel) SnapshotRevision(id int) error {
+	tx, err := m.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	p, tags, err := loadPostForRevision(tx, id)
+	if err != nil {
+		return err
+	}
+	if err := snapshotRevisionTx(tx, p, tags); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Revisions returns the stored snapshots of a post, newest first.
+func (m *PostModel) Revisions(postID int) ([]Revision, error) {
+	rows, err := m.DB.Query(`
+		SELECT id, post_id, title, intro, slug, body, tags, created
+		FROM post_revisions WHERE post_id = ?
+		ORDER BY id DESC LIMIT ?`, postID, MaxRevisions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	revs := []Revision{}
+	for rows.Next() {
+		var rev Revision
+		if err := rows.Scan(&rev.ID, &rev.PostID, &rev.Title, &rev.Intro, &rev.Slug, &rev.Body, &rev.Tags, &rev.Created); err != nil {
+			return nil, err
+		}
+		revs = append(revs, rev)
+	}
+	return revs, rows.Err()
+}
+
+// GetRevision returns one snapshot, checking it belongs to the post.
+func (m *PostModel) GetRevision(postID int, revisionID int64) (Revision, error) {
+	var rev Revision
+	err := m.DB.QueryRow(`
+		SELECT id, post_id, title, intro, slug, body, tags, created
+		FROM post_revisions WHERE id = ? AND post_id = ?`, revisionID, postID).
+		Scan(&rev.ID, &rev.PostID, &rev.Title, &rev.Intro, &rev.Slug, &rev.Body, &rev.Tags, &rev.Created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Revision{}, ErrNoRecord
+	}
+	return rev, err
+}
+
+// RestoreRevision reverts a post to a stored snapshot. The state before
+// restoring is itself snapshotted, so a restore can be undone. The slug
+// (and therefore the URL) always stays as it is now.
+func (m *PostModel) RestoreRevision(postID int, revisionID int64) error {
+	tx, err := m.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	rev, err := m.GetRevision(postID, revisionID)
+	if err != nil {
+		return err
+	}
+
+	current, tags, err := loadPostForRevision(tx, postID)
+	if err != nil {
+		return err
+	}
+	if err := snapshotRevisionTx(tx, current, tags); err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec(`UPDATE posts SET title = ?, intro = ?, body = ?, updated = UTC_TIMESTAMP() WHERE id = ?`,
+		rev.Title, rev.Intro, rev.Body, postID); err != nil {
+		return err
+	}
+	if err := setTags(tx, postID, rev.Tags); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // slugify turns any title into a URL-safe slug. Unicode letters and

@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: snippetbox_test
+          MYSQL_USER: blogtest
+          MYSQL_PASSWORD: blogtest
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      BLOG_DSN: blogtest:blogtest@tcp(127.0.0.1:3306)/snippetbox_test?parseTime=true
+      BLOG_TEST_DSN: blogtest:blogtest@tcp(127.0.0.1:3306)/snippetbox_test?parseTime=true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Apply schema (exercises the migration runner)
+        run: go run ./cmd/web -migrate
+
+      - name: Test
+        run: go test ./...
+
+      - name: Govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install eslint
+        run: npm install
+
+      - name: Lint JavaScript
+        run: npm run lint

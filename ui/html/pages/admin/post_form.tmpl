@@ -60,6 +60,7 @@
 		{{else}}<span class="pill pill-draft">new</span>{{end}}
 		<span class="save-status" id="save-status" role="status" aria-live="polite"></span>
 		<span class="spacer"></span>
+		{{if .Post.ID}}<a class="button ghost" href="/admin/posts/{{.Post.ID}}/revisions" title="Version history">History</a>{{end}}
 		<button type="button" class="button ghost" id="find-btn" aria-label="Find and replace" title="Find and replace (Ctrl+F)"><svg class="i"><use href="#i-find"/></svg></button>
 		<button type="button" class="button ghost" id="help-btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
 		<button type="button" class="button" id="preview-btn" aria-pressed="false"><svg class="i"><use href="#i-eye"/></svg><span>Preview</span></button>

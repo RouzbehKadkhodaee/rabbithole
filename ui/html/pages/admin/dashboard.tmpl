@@ -44,14 +44,14 @@
 				<li class="admin-item">
 					<div class="admin-item-info">
 						<a class="title" href="/admin/posts/{{.ID}}/edit" dir="auto">{{.Title}}</a>
-						<div class="meta">
+						<div class="meta"{{if .RTL}} dir="rtl"{{end}}>
 							{{if .IsScheduled}}
 								<span class="pill pill-scheduled">scheduled {{humanDate .PublishAt}}</span>
 							{{else}}
 								<span class="pill pill-{{.Status}}">{{.Status}}</span>
 							{{end}}
 							<time>updated {{humanDate .Updated}}</time>
-							{{range .Tags}}<span class="tag">#{{.Name}}</span>{{end}}
+							{{range .Tags}}<span class="tag"><bdi dir="auto">#{{.Name}}</bdi></span>{{end}}
 						</div>
 					</div>
 					<details class="admin-menu" name="admin-actions">

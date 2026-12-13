@@ -174,8 +174,6 @@
 
 	// ── Stats ──────────────────────────────────────────────────────
 
-	var statsTimer = null;
-
 	function updateStats() {
 		if (!statsEl) return;
 		var s = Ed.stats();

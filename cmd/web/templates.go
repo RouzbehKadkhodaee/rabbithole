@@ -48,6 +48,9 @@ type templateData struct {
 	PageBody              template.HTML
 
 	Post models.Post
+	// Revision/Revisions back the post history pages.
+	Revision  models.Revision
+	Revisions []models.Revision
 	// Posts backs list views (home, tag, search, admin dashboard).
 	Posts        []models.Post
 	PrevPost     *models.Post
@@ -119,8 +122,9 @@ var functions = template.FuncMap{
 	"imageField": func(id, name, label, url string) imageUploadField {
 		return imageUploadField{ID: id, Name: name, Label: label, URL: url}
 	},
-	"humanDate": humanDate,
-	"hasPrefix": strings.HasPrefix,
+	"humanDate":     humanDate,
+	"humanDateTime": humanDateTime,
+	"hasPrefix":     strings.HasPrefix,
 	"add":       func(a, b int) int { return a + b },
 	"byteSize":  byteSize,
 	"pageURL": func(kind, q, status, sort string, page int) string {
@@ -190,6 +194,12 @@ func humanDate(t any) string {
 	}
 
 	return ""
+}
+
+// humanDateTime formats a time.Time with date and clock time, used for
+// revision snapshots where the exact moment matters.
+func humanDateTime(t time.Time) string {
+	return t.Format("02 Jan 2006 · 15:04")
 }
 
 func summarizeUserAgent(ua string) string {

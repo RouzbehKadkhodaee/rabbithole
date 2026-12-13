@@ -66,8 +66,8 @@ func (app *application) newTemplateData(r *http.Request) templateData {
 		SiteDescription: app.siteDescription,
 		Description:     app.siteDescription,
 		Path:            r.URL.Path,
-		Flash:           app.sessionManager.PopString(r.Context(), "flash"),
-		FlashError:      app.sessionManager.PopString(r.Context(), "flash_error"),
+		Flash:           app.popSessionString(r, "flash"),
+		FlashError:      app.popSessionString(r, "flash_error"),
 		IsAdmin:         app.isAuthenticated(r),
 		HasAvatar:       hasAvatar,
 		AvatarVersion:   avatarVersion,
@@ -89,6 +89,19 @@ func (app *application) newTemplateData(r *http.Request) templateData {
 	}
 
 	return data
+}
+
+// popSessionString reads a session value, tolerating requests that never
+// passed through the session middleware: such contexts carry no session
+// data at all, and scs panics on reads from them. Error pages on routes
+// outside the dynamic chain (like /media) rely on this.
+func (app *application) popSessionString(r *http.Request, key string) (value string) {
+	defer func() {
+		if recover() != nil {
+			value = ""
+		}
+	}()
+	return app.sessionManager.PopString(r.Context(), key)
 }
 
 func (app *application) serverError(w http.ResponseWriter, r *http.Request, err error) {

@@ -248,6 +248,9 @@ func (app *application) adminDashboard(w http.ResponseWriter, r *http.Request) {
 		app.serverError(w, r, err)
 		return
 	}
+	for i := range posts {
+		posts[i].RTL = markdown.FirstStrongIsRTL(posts[i].Title)
+	}
 	counts, err := app.posts.AdminStatusCounts()
 	if err != nil {
 		app.serverError(w, r, err)
@@ -505,6 +508,11 @@ func (app *application) postFormEditPost(w http.ResponseWriter, r *http.Request)
 			app.serverError(w, r, err)
 			return
 		}
+	}
+	// Snapshot the pre-edit state so this save can be undone from History.
+	if err := app.posts.SnapshotRevision(id); err != nil {
+		app.serverError(w, r, err)
+		return
 	}
 	if err := app.posts.Update(id, form.Title, form.Body, form.Tags, form.Intro); err != nil {
 		app.serverError(w, r, err)

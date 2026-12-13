@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"lets.go/internal/seal"
 )
 
 type LoginEvent struct {
@@ -17,6 +19,26 @@ type LoginEvent struct {
 
 type AdminModel struct {
 	DB *sql.DB
+	// Sealer, when set, encrypts sensitive settings at rest (see
+	// internal/seal). Legacy plaintext values keep working.
+	Sealer *seal.Sealer
+}
+
+// sealedSettingKeys lists settings whose values are secrets.
+var sealedSettingKeys = map[string]bool{
+	"totp_secret":           true,
+	"spotify_refresh_token": true,
+}
+
+// PruneLoginEvents deletes audit rows older than maxAge and reports how
+// many were removed.
+func (m *AdminModel) PruneLoginEvents(maxAge time.Duration) (int64, error) {
+	res, err := m.DB.Exec(`DELETE FROM login_events WHERE created < UTC_TIMESTAMP() - INTERVAL ? SECOND`,
+		int64(maxAge.Seconds()))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 func (m *AdminModel) RecordLoginEvent(ip, userAgent string, success bool, reason string) error {
@@ -69,10 +91,23 @@ func (m *AdminModel) GetSetting(key string) (string, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
-	return v, err
+	if err != nil {
+		return "", err
+	}
+	if m.Sealer != nil && sealedSettingKeys[key] {
+		return m.Sealer.Open(v)
+	}
+	return v, nil
 }
 
 func (m *AdminModel) SetSetting(key, val string) error {
+	if m.Sealer != nil && sealedSettingKeys[key] && val != "" {
+		sealed, err := m.Sealer.Seal(val)
+		if err != nil {
+			return err
+		}
+		val = sealed
+	}
 	_, err := m.DB.Exec(`
 		INSERT INTO settings (k, v, updated) VALUES (?, ?, UTC_TIMESTAMP())
 		ON DUPLICATE KEY UPDATE v = VALUES(v), updated = UTC_TIMESTAMP()`,

@@ -24,11 +24,17 @@ import (
 	"github.com/gorilla/schema"
 
 	"lets.go/internal/markdown"
+	"lets.go/internal/migrate"
 	"lets.go/internal/models"
+	"lets.go/internal/seal"
 	"lets.go/internal/spotify"
 	"lets.go/internal/storage"
 	"lets.go/ui"
 )
+
+// version is stamped at build time via -ldflags "-X main.version=..."
+// (see the Makefile). It is logged at startup and served by /healthz.
+var version = "dev"
 
 type application struct {
 	logger         *slog.Logger
@@ -45,7 +51,9 @@ type application struct {
 	sessionManager *scs.SessionManager
 	renders        *renderCache
 	loginLimiter   *loginLimiter
+	searchLimiter  *searchLimiter
 	store          storage.Store
+	version        string
 
 	contentMu    sync.Mutex // serializes media promotion, post mutations, and orphan cleanup
 	mediaMu      sync.RWMutex
@@ -75,6 +83,7 @@ func main() {
 	dataDir := flag.String("data", envOrDefault("DATA_DIR", "./data"), "directory for uploaded media")
 	logLevel := flag.String("log-level", envOrDefault("LOG_LEVEL", "info"), "log level: debug, info, warn, error")
 	migrateMedia := flag.Bool("migrate-media", false, "upload local DATA_DIR/media files to R2 and exit")
+	migrateDB := flag.Bool("migrate", false, "apply pending schema files from internal/schema and exit")
 
 	flag.Parse()
 
@@ -89,6 +98,30 @@ func main() {
 		if err := runMigrateMedia(*dataDir, *dsn, logger); err != nil {
 			logger.Error("migrate-media failed", "err", err)
 			os.Exit(1)
+		}
+		return
+	}
+
+	if *migrateDB {
+		if *dsn == "" {
+			logger.Error("no database configured: set BLOG_DSN in .env (see .env.example) or pass -dsn")
+			os.Exit(1)
+		}
+		db, err := openDB(*dsn)
+		if err != nil {
+			logger.Error(err.Error())
+			os.Exit(1)
+		}
+		done, err := migrate.Apply(db)
+		db.Close()
+		if err != nil {
+			logger.Error("migration failed", "err", err)
+			os.Exit(1)
+		}
+		if len(done) == 0 {
+			logger.Info("schema is up to date; nothing to migrate")
+		} else {
+			logger.Info("applied migrations", "count", len(done), "names", strings.Join(done, ", "))
 		}
 		return
 	}
@@ -144,6 +177,19 @@ func main() {
 		logger.Error("invalid SITE_TIMEZONE", "err", err)
 		os.Exit(1)
 	}
+
+	// SECRET_KEY (optional) encrypts sensitive settings such as the TOTP
+	// secret and the Spotify refresh token at rest. Without it those
+	// values stay plaintext in the settings table.
+	var sealer *seal.Sealer
+	if secret := strings.TrimSpace(os.Getenv("SECRET_KEY")); secret != "" {
+		sealer, err = seal.New(secret)
+		if err != nil {
+			logger.Error("invalid SECRET_KEY", "err", err)
+			os.Exit(1)
+		}
+	}
+
 	secure := tlsConfig != nil || envBool("COOKIE_SECURE")
 
 	sessionManager := scs.New()
@@ -158,7 +204,7 @@ func main() {
 	app := &application{
 		logger:            logger,
 		posts:             &models.PostModel{DB: db},
-		admin:             &models.AdminModel{DB: db},
+		admin:             &models.AdminModel{DB: db, Sealer: sealer},
 		library:           &models.LibraryModel{DB: db},
 		location:          location,
 		contactEmail:      strings.TrimSpace(os.Getenv("CONTACT_EMAIL")),
@@ -168,7 +214,9 @@ func main() {
 		formDecoder:       schema.NewDecoder(),
 		sessionManager:    sessionManager,
 		loginLimiter:      newLoginLimiter(5, 15*time.Minute, 15*time.Minute),
+		searchLimiter:     newSearchLimiter(30, time.Minute),
 		store:             store,
+		version:           version,
 		mediaSet:          make(map[string]bool),
 		siteName:          envOrDefault("SITE_NAME", "My Blog"),
 		siteURL:           strings.TrimRight(os.Getenv("SITE_URL"), "/"),
@@ -229,7 +277,7 @@ func main() {
 		close(shutdown)
 	}()
 
-	logger.Info("starting server", "addr", *addr, "secure_cookies", secure, "tls", tlsConfig != nil)
+	logger.Info("starting server", "addr", *addr, "version", app.version, "secure_cookies", secure, "tls", tlsConfig != nil, "settings_sealed", sealer != nil)
 
 	if tlsConfig != nil {
 		err = srv.ListenAndServeTLS("", "")

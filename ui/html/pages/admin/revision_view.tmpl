@@ -1,0 +1,25 @@
+{{define "title"}}Snapshot {{humanDateTime .Revision.Created}} · {{.Post.Title}} · {{.SiteName}}{{end}}
+
+{{define "main"}}
+	{{template "adminNav" .}}
+	<div class="admin-header">
+		<h1>Snapshot · {{humanDateTime .Revision.Created}}</h1>
+		<div class="admin-header-actions">
+			<a class="button" href="/admin/posts/{{.Post.ID}}/revisions">← History</a>
+			<form action="/admin/posts/{{.Post.ID}}/revisions/{{.Revision.ID}}/restore" method="POST">
+				<input type="hidden" name="_csrf" value="{{.CSRF}}">
+				<button class="button primary" type="submit">Restore this version</button>
+			</form>
+		</div>
+	</div>
+
+	<p class="field-help">Read-only preview of the stored snapshot. Restoring reverts title, introduction, body and tags — the address never changes.</p>
+
+	<article class="post" aria-labelledby="revision-title">
+		<header class="post-header">
+			<h1 id="revision-title" dir="auto">{{.Post.Title}}</h1>
+			{{if .Post.Intro}}<p class="post-introduction" dir="auto">{{.Post.Intro}}</p>{{end}}
+		</header>
+		<div class="markdown article-body" id="article-body">{{.Content}}</div>
+	</article>
+{{end}}

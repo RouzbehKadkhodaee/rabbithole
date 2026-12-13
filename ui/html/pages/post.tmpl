@@ -18,18 +18,18 @@
 	<a class="back-to-posts quiet-link" href="/posts"><span aria-hidden="true">←</span> All posts</a>
 	<h1 id="post-title" dir="auto">{{.Post.Title}}</h1>
 	{{if .Post.Intro}}<p class="post-introduction" dir="auto">{{.Post.Intro}}</p>{{end}}
-	<div class="meta">
+	<div class="meta"{{if .Post.RTL}} dir="rtl"{{end}}>
 		{{$pub := .Post.EffectivePublishedAt}}
 		<time datetime="{{$pub.Time.Format "2006-01-02"}}">{{humanDate $pub}}</time>
 		<span>{{.Post.ReadingTime}} min read</span>
 		{{if .ShowPostUpdated}}<span>Updated <time datetime="{{.Post.Updated.Format "2006-01-02"}}">{{humanDate .Post.Updated}}</time></span>{{end}}
 	</div>
-		{{if .Post.Tags}}<nav class="post-tags" aria-label="Post tags">{{range .Post.Tags}}<a class="tag" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}</nav>{{end}}
+		{{if .Post.Tags}}<nav class="post-tags"{{if .Post.RTL}} dir="rtl"{{end}} aria-label="Post tags">{{range .Post.Tags}}<a class="tag" href="/tag/{{.Slug}}"><bdi dir="auto">#{{.Name}}</bdi></a>{{end}}</nav>{{end}}
 	</header>
 	{{if ge (len .Headings) 3}}<div class="mobile-contents">{{template "contents" .}}</div>{{end}}
 	<div class="markdown article-body" id="article-body">{{.Content}}</div>
 	<footer class="post-footer">
-		<div class="post-share" hidden><button type="button" class="button" id="copy-post-link">Copy link</button><span class="field-help" role="status"></span><input type="url" aria-label="Post link" readonly hidden></div>
+		<div class="post-share"{{if .Post.RTL}} dir="rtl"{{end}} hidden><button type="button" class="button" id="copy-post-link">Copy link</button><span class="field-help" role="status"></span><input type="url" aria-label="Post link" readonly hidden></div>
 		{{template "authorNote" .}}
 	</footer>
 

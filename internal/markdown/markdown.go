@@ -220,6 +220,11 @@ func isRTLRune(r rune) bool {
 		(r >= 0xFB50 && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF)
 }
 
+// FirstStrongIsRTL reports whether the first strongly directional
+// letter in s is RTL (used to align metadata lines with the post's
+// language even when the line starts with a neutral date).
+func FirstStrongIsRTL(s string) bool { return firstStrongIsRTL(s) }
+
 func firstStrongIsRTL(s string) bool {
 	inTag := false
 	for _, r := range s {

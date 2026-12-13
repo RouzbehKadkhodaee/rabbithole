@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func (app *application) buildCSP(isAdmin bool) string {
@@ -71,12 +72,33 @@ func (app *application) commonHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// statusRecorder captures the response status for request logging.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusRecorder) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
 func (app *application) logRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		app.logger.Info("received request",
-			"ip", app.clientIP(r), "proto", r.Proto, "method", r.Method, "uri", safeRequestURI(r))
+		start := time.Now()
 
-		next.ServeHTTP(w, r)
+		rec := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
+
+		status := rec.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		app.logger.Info("request",
+			"ip", app.clientIP(r), "method", r.Method, "uri", safeRequestURI(r),
+			"status", status, "ms", time.Since(start).Milliseconds())
 	})
 }
 
@@ -168,10 +190,24 @@ func (app *application) bumpSessionEpoch() (int64, error) {
 }
 
 func (app *application) isAuthenticated(r *http.Request) bool {
-	if !app.sessionManager.GetBool(r.Context(), "isAuthenticated") {
+	// A false read here also covers contexts without session data
+	// (routes outside the dynamic chain), where scs would panic.
+	if !app.sessionBool(r, "isAuthenticated") {
 		return false
 	}
 	return app.sessionManager.GetInt64(r.Context(), "sessionEpoch") == app.currentSessionEpoch()
+}
+
+// sessionBool reads a boolean session value safely: contexts that never
+// passed through the session middleware carry no session data, and scs
+// panics on reads from them.
+func (app *application) sessionBool(r *http.Request, key string) (value bool) {
+	defer func() {
+		if recover() != nil {
+			value = false
+		}
+	}()
+	return app.sessionManager.GetBool(r.Context(), key)
 }
 
 // csrfProtect rejects any state-changing request that does not carry

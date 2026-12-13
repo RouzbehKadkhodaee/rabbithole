@@ -182,6 +182,8 @@ func (app *application) cleanupRemovedMedia(ctx context.Context, body string, ke
 	}
 }
 
+// maintainMedia runs the hourly housekeeping: unused-media cleanup and
+// pruning of the login audit log (90-day retention).
 func (app *application) maintainMedia(ctx context.Context) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
@@ -194,6 +196,17 @@ func (app *application) maintainMedia(ctx context.Context) {
 		if err != nil && ctx.Err() == nil {
 			app.logger.Error("media cleanup failed; will retry", "err", err)
 		}
+
+		if app.admin != nil {
+			if n, err := app.admin.PruneLoginEvents(90 * 24 * time.Hour); err != nil {
+				if ctx.Err() == nil {
+					app.logger.Error("login event prune failed", "err", err)
+				}
+			} else if n > 0 {
+				app.logger.Info("pruned old login events", "count", n)
+			}
+		}
+
 		select {
 		case <-ctx.Done():
 			return

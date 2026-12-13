@@ -28,6 +28,8 @@ func TestEmbeddedTemplates(t *testing.T) {
 		{"dashboard.tmpl", nil, "Scheduled"},
 		{"media.tmpl", nil, "Media Library"},
 		{"post_form.tmpl", postForm{}, "editor"},
+		{"revisions.tmpl", nil, "Post history"},
+		{"revision_view.tmpl", nil, "Restore this version"},
 		{"security.tmpl", securityPasswordForm{}, "Sign out other sessions"},
 		{"error.tmpl", nil, "Nothing here"},
 		{"home.tmpl", nil, "Test Blog"},

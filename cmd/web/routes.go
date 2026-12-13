@@ -15,6 +15,9 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /media/{name}", app.mediaServe)
 	mux.HandleFunc("GET /favicon.ico", app.favicon)
 	mux.HandleFunc("GET /robots.txt", app.robotsTxt)
+	mux.HandleFunc("GET /healthz", app.healthz)
+	mux.HandleFunc("GET /feed.xml", app.feedXML)
+	mux.HandleFunc("GET /sitemap.xml", app.sitemapXML)
 	mux.HandleFunc("GET /api/listening", app.listeningAPI)
 
 	// Public pages. These read the session only to notice a logged-in
@@ -56,6 +59,9 @@ func (app *application) routes() http.Handler {
 	mux.Handle("POST /admin/posts/{id}/edit", admin.ThenFunc(app.postFormEditPost))
 	mux.Handle("POST /admin/posts/{id}/status", admin.ThenFunc(app.postSetStatus))
 	mux.Handle("POST /admin/posts/{id}/delete", admin.ThenFunc(app.postDelete))
+	mux.Handle("GET /admin/posts/{id}/revisions", admin.ThenFunc(app.postRevisions))
+	mux.Handle("GET /admin/posts/{id}/revisions/{rid}", admin.ThenFunc(app.revisionView))
+	mux.Handle("POST /admin/posts/{id}/revisions/{rid}/restore", admin.ThenFunc(app.revisionRestore))
 
 	mux.Handle("GET /admin/now", admin.ThenFunc(app.adminNow))
 	mux.Handle("POST /admin/now/update", admin.ThenFunc(app.adminProgressUpdate))

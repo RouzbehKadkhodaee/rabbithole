@@ -1,0 +1,39 @@
+{{define "title"}}History · {{.Post.Title}} · {{.SiteName}}{{end}}
+
+{{define "main"}}
+	{{template "adminNav" .}}
+	<div class="admin-header">
+		<h1>Post history</h1>
+		<div class="admin-header-actions">
+			<a class="button" href="/admin/posts/{{.Post.ID}}/edit">← Back to editor</a>
+		</div>
+	</div>
+
+	<p class="field-help">A snapshot is recorded before every save; the newest 20 are kept. Restoring brings the title, introduction, body and tags back, but always keeps the current address.</p>
+
+	{{if .Revisions}}
+		<ul class="admin-list">
+			{{range .Revisions}}
+				<li class="admin-item">
+					<div class="admin-item-info">
+						<a class="title" href="/admin/posts/{{$.Post.ID}}/revisions/{{.ID}}" dir="auto">{{.Title}}</a>
+						{{/* titles may be Persian; dir=auto keeps them aligned */}}
+						<div class="meta">
+							<time>{{humanDateTime .Created}}</time>
+							{{if .Tags}}<span>· {{.Tags}}</span>{{end}}
+						</div>
+					</div>
+					<div class="revision-actions">
+						<a class="button" href="/admin/posts/{{$.Post.ID}}/revisions/{{.ID}}">View</a>
+						<form action="/admin/posts/{{$.Post.ID}}/revisions/{{.ID}}/restore" method="POST">
+							<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+							<button class="button" type="submit">Restore</button>
+						</form>
+					</div>
+				</li>
+			{{end}}
+		</ul>
+	{{else}}
+		<p class="empty">No snapshots yet. They are recorded automatically before every save.</p>
+	{{end}}
+{{end}}

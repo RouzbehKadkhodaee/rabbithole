@@ -90,6 +90,52 @@ func (l *loginLimiter) sweep(now time.Time) {
 	}
 }
 
+// searchLimiter throttles public search queries per IP. Search is the
+// most expensive public endpoint (it scans published posts), so it gets
+// a simple fixed-window counter of its own.
+type searchLimiter struct {
+	mu      sync.Mutex
+	entries map[string]*searchEntry
+	limit   int
+	window  time.Duration
+}
+
+type searchEntry struct {
+	count int
+	start time.Time
+}
+
+func newSearchLimiter(limit int, window time.Duration) *searchLimiter {
+	return &searchLimiter{entries: make(map[string]*searchEntry), limit: limit, window: window}
+}
+
+// allow reports whether key may search now.
+func (l *searchLimiter) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := time.Now()
+	e, ok := l.entries[key]
+	if !ok || now.Sub(e.start) > l.window {
+		if len(l.entries) >= 4096 {
+			l.sweep(now)
+		}
+		l.entries[key] = &searchEntry{count: 1, start: now}
+		return true
+	}
+	e.count++
+	return e.count <= l.limit
+}
+
+// sweep drops windows that have expired. Called with mu held.
+func (l *searchLimiter) sweep(now time.Time) {
+	for k, e := range l.entries {
+		if now.Sub(e.start) > l.window {
+			delete(l.entries, k)
+		}
+	}
+}
+
 // clientIP returns the address used to key rate limits. Forwarding
 // headers are only believed when TRUST_PROXY is set, because otherwise
 // any visitor could forge them to dodge the limiter.

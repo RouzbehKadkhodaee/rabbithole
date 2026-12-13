@@ -916,8 +916,8 @@
 		}
 
 		if (key === "Delete" && s.isCollapsed) {
-			var next = top.nextElementSibling;
-			var prev = top.previousElementSibling;
+			next = top.nextElementSibling;
+			prev = top.previousElementSibling;
 			if (Ed.isEmptyParagraph(top) && ((next && Ed.isObject(next)) || (prev && Ed.isObject(prev)))) {
 				Ed.edit(function () { top.remove(); });
 				if (next && Ed.isObject(next)) Ed.selectObject(next);

@@ -845,6 +845,9 @@ input[type="text"], input[type="password"], input[type="email"], input[type="url
 
 .admin-item .meta { margin-top: 0.3rem; }
 
+.revision-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
+.revision-actions form { display: flex; }
+
 .admin-menu { position: relative; flex-shrink: 0; }
 .admin-menu > summary { list-style: none; min-width: 2.6rem; justify-content: center; }
 .admin-menu > summary::-webkit-details-marker { display: none; }
