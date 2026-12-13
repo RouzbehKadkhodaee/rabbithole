@@ -41,7 +41,9 @@ jobs:
         run: go run ./cmd/web -migrate
 
       - name: Test
-        run: go test ./...
+        # -p 1: the DB-backed packages share one test database and must
+        # not run concurrently, or InnoDB reports lock deadlocks.
+        run: go test -p 1 ./...
 
       - name: Govulncheck
         run: |

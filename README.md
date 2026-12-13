@@ -273,7 +273,7 @@ test database (they skip without it):
 go vet ./...
 export BLOG_TEST_DSN='user:pass@/testdb?parseTime=true'   # a scratch database
 go run ./cmd/web -migrate                                  # apply the schema once
-go test ./...
+go test -p 1 ./...                                         # -p 1: DB-backed packages share one test database
 cd e2e && npm install && node smoke.mjs && node editor.mjs && node media.mjs && node flow.mjs && node resp.mjs && node features.mjs && node improvements.mjs && node reading.mjs && node search.mjs && node commonplace.mjs
 npx eslint ui/static/js                                     # JavaScript linting
 ```
@@ -293,6 +293,9 @@ vulnerabilities:
 go install golang.org/x/vuln/cmd/govulncheck@latest
 govulncheck ./...
 ```
+
+CI fails on any known vulnerability, so dependency bumps (including the Go
+toolchain in `go.mod`) are part of keeping the build green.
 
 ## Deployment
 

@@ -21,8 +21,9 @@ build-linux:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o myblog ./cmd/web
 
 ## test: unit + integration tests (set BLOG_TEST_DSN to run the DB-backed ones)
+## -p 1: packages share one test database, so they must not run in parallel
 test:
-	go test ./...
+	go test -p 1 ./...
 
 ## vet: static analysis
 vet:

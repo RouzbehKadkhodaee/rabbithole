@@ -6,10 +6,6 @@ import { deflateSync } from 'node:zlib';
 
 const W = 1800, H = 1200;
 const OUT = '/tmp/genimg/gradient.png';
-if (existsSync(OUT)) {
-  console.log('fixture already present:', OUT);
-  process.exit(0);
-}
 
 // ── PNG encoder ────────────────────────────────────────────────────
 const crcTable = (() => {
@@ -63,5 +59,33 @@ const png = Buffer.concat([
 ]);
 
 mkdirSync('/tmp/genimg', { recursive: true });
-writeFileSync(OUT, png);
-console.log('wrote fixture', OUT, png.length, 'bytes');
+if (!existsSync(OUT)) {
+  writeFileSync(OUT, png);
+  console.log('wrote fixture', OUT, png.length, 'bytes');
+} else {
+  console.log('fixture already present:', OUT);
+}
+
+// ── companion fixtures ─────────────────────────────────────────────
+// fake.mp4: an ISO-BMFF file whose bytes 4..8 are "ftyp", the magic the
+// server's video sniff accepts. evil.*: text masquerading as media,
+// which the server must refuse.
+const companions = {
+  'fake.mp4': Buffer.concat([
+    Buffer.from([0x00, 0x00, 0x00, 0x18]),          // box size 24
+    Buffer.from('ftyp'),
+    Buffer.from('isom'),                            // major brand
+    Buffer.from([0x00, 0x00, 0x02, 0x00]),          // minor version
+    Buffer.from('isomiso2mp41'),                    // compatible brands
+    Buffer.from([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
+  ]),
+  'evil.mp4': Buffer.from('#!/bin/sh\necho pwned\n', 'ascii'),
+  'evil.png': Buffer.from('<?php echo "pwned"; ?>\n', 'ascii'),
+};
+for (const [name, data] of Object.entries(companions)) {
+  const p = `/tmp/genimg/${name}`;
+  if (!existsSync(p)) {
+    writeFileSync(p, data);
+    console.log('wrote fixture', p, data.length, 'bytes');
+  }
+}
